@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.local
+.vercel/
+.android-build/
+*.apk
+!public/downloads/progressflow.apk
+*.jks
+*.keystore
+*.p12
+*.pfx

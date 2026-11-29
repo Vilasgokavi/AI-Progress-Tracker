@@ -1,0 +1,485 @@
+import { useEffect, useState } from 'react'
+import { Bell, Download, LogOut, Plus, Settings2, Trash2 } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { z } from 'zod'
+import { exportWorkspace } from './analytics'
+import { RestoreWorkspaceButton } from './backup-restore'
+import { categories, id } from './model'
+import { client, errorText, useStore } from './store'
+import {
+  Button,
+  Field,
+  IconButton,
+  Logo,
+  PageTitle,
+  Panel,
+  initials,
+} from './ui'
+
+type Mode = 'login' | 'register' | 'forgot' | 'recover'
+export function Account({ mode }: { mode: Mode }) {
+  const { session, demo, ready, recovery, enterDemo, endRecovery } = useStore()
+  const navigate = useNavigate()
+  const [message, setMessage] = useState(''),
+    [problem, setProblem] = useState('')
+  const [revealed, setRevealed] = useState(false)
+  const accountMode = mode === 'login' || mode === 'register'
+  const confirmPassword = mode === 'register' || mode === 'recover'
+  const needsEmail = mode !== 'recover',
+    needsPassword = mode !== 'forgot'
+  const schema = z
+    .object({
+      email: needsEmail
+        ? z.string().trim().email('Enter a valid email address.')
+        : z.string(),
+      password: needsPassword
+        ? z
+            .string()
+            .min(
+              mode === 'login' ? 1 : 8,
+              mode === 'login'
+                ? 'Enter your password.'
+                : 'Use at least eight characters.',
+            )
+            .max(128)
+        : z.string(),
+      name:
+        mode === 'register'
+          ? z.string().trim().min(1, 'Enter your name.').max(80)
+          : z.string(),
+      confirmation: z.string(),
+    })
+    .refine((form) => !confirmPassword || form.confirmation === form.password, {
+      path: ['confirmation'],
+      message: 'Passwords must match.',
+    })
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: '', password: '', name: '', confirmation: '' },
+  })
+  useEffect(() => {
+    if (accountMode && ready && session && demo && !recovery) endRecovery()
+  }, [accountMode, ready, session, demo, recovery, endRecovery])
+  if (ready && session && !demo && mode !== 'recover' && !recovery)
+    return <Navigate to="/app" replace />
+  const title = {
+    login: 'Log in',
+    register: 'Create an account',
+    forgot: 'Reset your password',
+    recover: 'Choose a new password',
+  }[mode]
+  const explain = {
+    login: 'Open your synced ProgressFlow workspace.',
+    register: 'Keep your progress in sync across devices with one account.',
+    forgot: 'We’ll send a reset link to your email.',
+    recover: 'Use at least eight characters for your new password.',
+  }[mode]
+  async function submit(form: z.infer<typeof schema>) {
+    if (!client) return
+    setProblem('')
+    setMessage('')
+    try {
+      const redirect = window.location.origin + window.location.pathname
+      if (mode === 'login') {
+        const { error } = await client.auth.signInWithPassword({
+          email: form.email,
+          password: form.password,
+        })
+        if (error) throw error
+        endRecovery()
+        navigate('/app')
+      } else if (mode === 'register') {
+        const { data, error } = await client.auth.signUp({
+          email: form.email,
+          password: form.password,
+          options: { emailRedirectTo: redirect, data: { name: form.name } },
+        })
+        if (error) throw error
+        if (data.session) {
+          endRecovery()
+          navigate('/app')
+        } else
+          setMessage('Check your inbox for the confirmation link, then log in.')
+      } else if (mode === 'forgot') {
+        const { error } = await client.auth.resetPasswordForEmail(form.email, {
+          redirectTo: redirect + '?recover=1',
+        })
+        if (error) throw error
+        setMessage(
+          'If an account exists for that email, a reset link will arrive shortly.',
+        )
+      } else {
+        if (!session)
+          throw new Error('Open a valid recovery link from your email.')
+        const { error } = await client.auth.updateUser({
+          password: form.password,
+        })
+        if (error) throw error
+        window.history.replaceState(
+          {},
+          '',
+          window.location.pathname + window.location.hash,
+        )
+        endRecovery()
+        navigate('/app')
+      }
+    } catch (error) {
+      setProblem(errorText(error))
+    }
+  }
+  return (
+    <main className="auth-page">
+      <div className="auth-top">
+        <Logo />
+        <Link to="/" className="text-link">
+          Home
+        </Link>
+      </div>
+      <Panel className="auth-card">
+        {accountMode && (
+          <nav className="auth-choice" aria-label="Account">
+            <Link
+              to="/login"
+              aria-current={mode === 'login' ? 'page' : undefined}
+            >
+              Log in
+            </Link>
+            <Link
+              to="/register"
+              aria-current={mode === 'register' ? 'page' : undefined}
+            >
+              Sign up
+            </Link>
+          </nav>
+        )}
+        <h1>{title}</h1>
+        <p>{explain}</p>
+        {!client ? (
+          <div className="notice-box">
+            <strong>Accounts are unavailable on this site.</strong>
+            <p>Open a local workspace to track progress on this device.</p>
+          </div>
+        ) : ready && mode === 'recover' && !session ? (
+          <div className="notice-box">
+            <strong>This reset link has expired or is invalid.</strong>
+            <p>
+              <Link className="text-link" to="/forgot">
+                Request a new reset link
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <form className="form-stack" onSubmit={handleSubmit(submit)}>
+            {mode === 'register' && (
+              <Field label="Full name" error={errors.name?.message}>
+                <input autoComplete="name" {...register('name')} />
+              </Field>
+            )}
+            {needsEmail && (
+              <Field label="Email address" error={errors.email?.message}>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  {...register('email')}
+                />
+              </Field>
+            )}
+            {needsPassword && (
+              <Field
+                label={mode === 'recover' ? 'New password' : 'Password'}
+                error={errors.password?.message}
+              >
+                <input
+                  type={revealed ? 'text' : 'password'}
+                  autoComplete={
+                    mode === 'login' ? 'current-password' : 'new-password'
+                  }
+                  {...register('password')}
+                />
+              </Field>
+            )}
+            {confirmPassword && (
+              <Field
+                label="Confirm password"
+                error={errors.confirmation?.message}
+              >
+                <input
+                  type={revealed ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  {...register('confirmation')}
+                />
+              </Field>
+            )}
+            {needsPassword && (
+              <button
+                className="text-link auth-reveal"
+                type="button"
+                onClick={() => setRevealed(!revealed)}
+              >
+                {revealed ? 'Hide password' : 'Show password'}
+              </button>
+            )}
+            {mode === 'login' && (
+              <Link className="text-link" to="/forgot">
+                Forgot your password?
+              </Link>
+            )}
+            {problem && (
+              <p role="alert" className="error">
+                {problem}
+              </p>
+            )}
+            {message && (
+              <p role="status" className="notice-box">
+                {message}
+              </p>
+            )}
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={isSubmitting || !ready}
+            >
+              {isSubmitting
+                ? 'Please wait…'
+                : {
+                    login: 'Log in',
+                    register: 'Create account',
+                    forgot: 'Send reset link',
+                    recover: 'Update password',
+                  }[mode]}
+            </Button>
+          </form>
+        )}
+        <div className="auth-actions">
+          {!accountMode && <Link to="/login">Back to login</Link>}
+          <Button
+            onClick={() => {
+              enterDemo()
+              navigate('/app')
+            }}
+          >
+            Continue without an account
+          </Button>
+        </div>
+      </Panel>
+    </main>
+  )
+}
+export function Settings({
+  name,
+  theme,
+  setTheme,
+}: {
+  name: string
+  theme: string
+  setTheme: (value: string) => void
+}) {
+  const { data, session, demo, save, remove, notify, logout } = useStore()
+  const profile = data.profiles[0]
+  const [display, setDisplay] = useState(name)
+  const [category, setCategory] = useState('')
+  const [busy, setBusy] = useState(false)
+  const navigate = useNavigate()
+  async function updateProfile(next: { name: string; reminders: boolean }) {
+    setBusy(true)
+    if (
+      await save('profiles', {
+        ...next,
+        id: profile?.id ?? session?.user.id ?? 'demo',
+      })
+    )
+      notify('Profile updated')
+    setBusy(false)
+  }
+  return (
+    <>
+      <PageTitle
+        title="Settings"
+        description="Manage your profile, appearance, and workspace preferences."
+      />
+      <div className="detail-grid settings-grid">
+        <Panel title="Profile" subtitle="Your personal workspace details">
+          <div className="settings-profile">
+            <span className="avatar">{initials(name)}</span>
+            <div>
+              <strong>{name}</strong>
+              <span>{demo ? 'Local workspace' : session?.user.email}</span>
+            </div>
+          </div>
+          <form
+            className="form-stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (display.trim())
+                void updateProfile({
+                  name: display.trim(),
+                  reminders: profile?.reminders ?? true,
+                })
+            }}
+          >
+            <Field label="Display name">
+              <input
+                value={display}
+                onChange={(e) => setDisplay(e.target.value)}
+                maxLength={80}
+                required
+              />
+            </Field>
+            <div>
+              <Button
+                variant="primary"
+                type="submit"
+                disabled={busy || !display.trim()}
+              >
+                Save profile
+              </Button>
+            </div>
+          </form>
+        </Panel>
+        <Panel
+          title="Preferences"
+          subtitle="Choose how your workspace looks and behaves"
+        >
+          <div className="settings-row">
+            <Settings2 size={20} />
+            <div>
+              <strong>Appearance</strong>
+              <span>Switch between light and dark mode.</span>
+            </div>
+            <div className="segmented">
+              {['light', 'dark'].map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={theme === value}
+                  onClick={() => setTheme(value)}
+                >
+                  {value === 'light' ? 'Light' : 'Dark'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="settings-row">
+            <Bell size={20} />
+            <div>
+              <strong>Deadline reminders</strong>
+              <span>Show due tasks and milestones in Notifications.</span>
+            </div>
+            <input
+              type="checkbox"
+              aria-label="Deadline reminders"
+              checked={profile?.reminders ?? true}
+              disabled={busy}
+              onChange={(e) =>
+                void updateProfile({
+                  name: profile?.name ?? name,
+                  reminders: e.target.checked,
+                })
+              }
+            />
+          </div>
+        </Panel>
+        <Panel
+          title="Custom categories"
+          subtitle="Group tasks, goals, and focus sessions"
+        >
+          <div className="category-list">
+            {categories.map((c) => (
+              <span className="tag" key={c}>
+                {c}
+              </span>
+            ))}
+            {data.categories.map((c) => (
+              <span className="tag" key={c.id}>
+                {c.title}
+                <IconButton
+                  icon={Trash2}
+                  label={'Remove ' + c.title + ' category'}
+                  onClick={() => void remove('categories', c.id)}
+                />
+              </span>
+            ))}
+          </div>
+          <form
+            className="input-row"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const title = category.trim()
+              if (!title || busy) return
+              if (
+                [...categories, ...data.categories.map((c) => c.title)].some(
+                  (c) => c.toLowerCase() === title.toLowerCase(),
+                )
+              ) {
+                notify('That category already exists')
+                return
+              }
+              setBusy(true)
+              if (await save('categories', { id: id(), title })) {
+                setCategory('')
+                notify('Category added')
+              }
+              setBusy(false)
+            }}
+          >
+            <input
+              aria-label="New category name"
+              placeholder="New category name"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              maxLength={60}
+            />
+            <Button
+              icon={Plus}
+              type="submit"
+              disabled={busy || !category.trim()}
+            >
+              Add
+            </Button>
+          </form>
+        </Panel>
+        <Panel title="Workspace data" subtitle="Export or restore a backup">
+          <div className="form-stack">
+            <div>
+              <Button icon={Download} onClick={() => exportWorkspace(data)}>
+                Export workspace JSON
+              </Button>
+            </div>
+            <div>
+              <RestoreWorkspaceButton />
+            </div>
+            {demo && client && (
+              <div>
+                <Link className="button button-secondary" to="/login">
+                  Log in to sync
+                </Link>
+              </div>
+            )}
+            <div>
+              <Link className="button button-secondary" to="/download">
+                Download app now
+              </Link>
+            </div>
+            <div>
+              <Button
+                icon={LogOut}
+                onClick={async () => {
+                  await logout()
+                  navigate('/')
+                }}
+              >
+                {demo ? 'Close workspace' : 'Sign out'}
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      </div>
+    </>
+  )
+}

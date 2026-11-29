@@ -1,0 +1,305 @@
+.daily-tracker {
+  max-width: 960px;
+  container-type: inline-size;
+}
+
+.dashboard-efficiency {
+  container-type: inline-size;
+}
+
+.daily-edit-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-edit-tools > form {
+  flex: 1 1 250px;
+}
+
+.weekday-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.weekday-picker legend {
+  margin-bottom: 7px;
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.weekday-picker > div {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 410px;
+}
+
+.weekday-picker button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 1px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.weekday-picker button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--primary);
+  font-weight: 750;
+}
+
+.planned-rest-list {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planned-rest-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.unscheduled-routines {
+  margin-top: 14px;
+}
+
+.unscheduled-routines h3 {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.daily-metrics {
+  display: grid;
+  gap: 14px;
+}
+
+.daily-date-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rest-day-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 15px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--surface);
+  font-size: 0.83rem;
+}
+
+.daily-tracker .rest-day-summary {
+  margin-bottom: 12px;
+}
+
+.calendar-panel .rest-day-summary {
+  margin-top: 10px;
+}
+
+.rest-day-summary > span {
+  color: var(--rest-text);
+  font-weight: 750;
+}
+
+.rest-day-summary :is(span, dl, dl > div) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.rest-day-summary dl {
+  column-gap: 14px;
+  margin: 0;
+}
+
+.rest-day-summary dd {
+  min-width: 24px;
+  margin: 0;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--rest-fill);
+  color: var(--rest-text);
+  text-align: center;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-date-bar .calendar-nav {
+  padding: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.daily-date-bar input[type='date'] {
+  min-width: 125px;
+  padding-inline: 7px;
+  border-color: transparent;
+}
+
+.daily-date-bar .icon-button {
+  width: 33px;
+  height: 33px;
+}
+
+.daily-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+
+.daily-metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.daily-metric h2 {
+  margin-bottom: 4px;
+  font-size: 1.02rem;
+}
+
+.daily-metric p {
+  font-size: 0.875rem;
+}
+
+.daily-metric .daily-metric-period {
+  font-size: 0.8rem;
+  margin-top: 3px;
+}
+
+.daily-metric .ring {
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-add input {
+  width: 100%;
+}
+
+.daily-checklist {
+  margin-bottom: 14px;
+}
+
+.daily-checklist-progress {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.daily-checklist-status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.daily-checklist-status strong {
+  color: var(--primary);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-task-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+
+.daily-task-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-block: 5px;
+}
+
+.daily-task-rates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(46px, auto));
+  flex: none;
+  gap: 8px;
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-task-rates dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.daily-task-rates dd {
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+@container (max-width: 420px) {
+  .daily-task-info {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+
+  .daily-task-title {
+    flex-basis: 100%;
+  }
+
+  .daily-task-rates {
+    text-align: left;
+  }
+}
+
+.daily-task-done .daily-task-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.daily-checklist .tracker-checklist-row .icon-button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.daily-checklist .tracker-checklist-row .icon-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+@container (max-width: 630px) {
+  .daily-metrics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .daily-metric {
+    padding-block: 10px;
+  }
+}

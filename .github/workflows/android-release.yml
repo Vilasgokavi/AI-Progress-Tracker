@@ -1,0 +1,54 @@
+name: Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      PROGRESSFLOW_ANDROID_URL: ${{ vars.PROGRESSFLOW_ANDROID_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build signed APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a tag like v1.0.0."; exit 1; }
+          [[ -n "$PROGRESSFLOW_ANDROID_URL" ]] || { echo "Set the PROGRESSFLOW_ANDROID_URL repository variable."; exit 1; }
+          [[ -n "$ANDROID_KEYSTORE_B64" ]] || { echo "Set the Android signing secrets."; exit 1; }
+          umask 077
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/progressflow.keystore"
+          trap 'rm -f "$ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE"
+          export APK_VERSION_CODE="$GITHUB_RUN_NUMBER"
+          export APK_VERSION_NAME="${RELEASE_TAG#v}"
+          node scripts/build-android.mjs dist-android/progressflow.apk
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$RELEASE_TAG" dist-android/progressflow.apk --target "$GITHUB_SHA" --title "ProgressFlow $RELEASE_TAG" --generate-notes

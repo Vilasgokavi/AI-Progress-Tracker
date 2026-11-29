@@ -1,0 +1,407 @@
+.phone-nav {
+  display: none;
+}
+
+.phone-more-links {
+  display: grid;
+  gap: 8px;
+}
+
+.phone-more-links a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.phone-more-links a svg {
+  color: var(--primary);
+}
+
+.phone-more-links a.active,
+.phone-more-links a:hover {
+  background: var(--accent);
+}
+
+@media screen and (max-width: 710px),
+  screen and (max-height: 480px) and (pointer: coarse) {
+  :root {
+    --topbar: 56px;
+    --phone-edge-start: max(12px, env(safe-area-inset-left, 0px));
+    --phone-edge-end: max(12px, env(safe-area-inset-right, 0px));
+    --phone-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --phone-nav-space: calc(65px + var(--phone-safe-bottom));
+  }
+
+  .app-shell {
+    display: block;
+    min-height: 100dvh;
+  }
+
+  .app-shell .sidebar {
+    display: none;
+  }
+
+  .app-shell .content {
+    min-width: 0;
+    padding: 16px var(--phone-edge-end) calc(var(--phone-nav-space) + 18px)
+      var(--phone-edge-start);
+    scroll-margin-top: calc(var(--topbar) + env(safe-area-inset-top, 0px));
+  }
+
+  .app-shell .topbar {
+    height: calc(var(--topbar) + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) var(--phone-edge-end) 0
+      var(--phone-edge-start);
+    gap: 5px;
+  }
+
+  .app-shell .top-left,
+  .app-shell .breadcrumb {
+    min-width: 0;
+  }
+
+  .app-shell .breadcrumb strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.94rem;
+  }
+
+  .app-shell .breadcrumb > span,
+  .app-shell .breadcrumb > i,
+  .app-shell .top-search span,
+  .app-shell .top-search kbd,
+  .app-shell .top-divider {
+    display: none;
+  }
+
+  .app-shell .top-actions {
+    flex: none;
+    gap: 0;
+  }
+
+  .app-shell .topbar :is(.top-search, .icon-button, .top-avatar) {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+
+  .app-shell .top-search {
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .app-shell .notification-popover {
+    right: -44px;
+    width: min(
+      340px,
+      calc(100vw - var(--phone-edge-start) - var(--phone-edge-end))
+    );
+    max-height: calc(
+      100dvh - var(--phone-nav-space) - var(--topbar) -
+        env(safe-area-inset-top, 0px) - 12px
+    );
+  }
+
+  .phone-nav {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    min-height: var(--phone-nav-space);
+    padding: 5px var(--phone-edge-end) calc(5px + var(--phone-safe-bottom))
+      var(--phone-edge-start);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -4px 16px #2034260c;
+  }
+
+  .phone-nav > :is(a, button) {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 54px;
+    padding-inline: 0;
+    border: 0;
+    border-radius: 13px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 650;
+    line-height: 1.2;
+    text-decoration: none;
+    touch-action: manipulation;
+  }
+
+  .phone-nav > a[aria-current='page'],
+  .phone-nav > button[data-active='true'] {
+    background: var(--accent);
+    color: var(--primary);
+    font-weight: 800;
+  }
+
+  .phone-nav > :is(a, button):focus-visible {
+    outline-offset: -2px;
+  }
+
+  .app-shell .button,
+  .modal .button {
+    min-height: 44px;
+  }
+
+  .app-shell .daily-checklist .tracker-checklist-row .icon-button,
+  .modal-head .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  :is(input:not([type='checkbox']), textarea, select),
+  .search-field input:not([type='checkbox']) {
+    font-size: 16px;
+  }
+
+  .field :is(input, select),
+  .daily-add input,
+  .daily-date-bar input[type='date'],
+  .search-field input:not([type='checkbox']) {
+    min-height: 44px;
+  }
+
+  .modal {
+    inset: auto 0 0;
+    transform: none;
+    width: auto;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)));
+    overscroll-behavior: contain;
+    padding: 14px var(--phone-edge-end) calc(16px + var(--phone-safe-bottom))
+      var(--phone-edge-start);
+    border-radius: 18px 18px 0 0;
+  }
+
+  .modal-head {
+    position: sticky;
+    z-index: 1;
+    top: -14px;
+    align-items: center;
+    margin-inline: calc(-1 * var(--phone-edge-start))
+      calc(-1 * var(--phone-edge-end));
+    padding: 6px var(--phone-edge-end) 6px var(--phone-edge-start);
+    background: var(--surface);
+  }
+
+  .toast {
+    right: var(--phone-edge-end);
+    bottom: calc(var(--phone-nav-space) + 10px);
+    max-width: calc(100vw - var(--phone-edge-start) - var(--phone-edge-end));
+  }
+
+  :is(.app-shell, .modal)
+    :is(.tracker-checklist-row, .task-name, .compact-row, .child-row)
+    > .check-button {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent !important;
+    touch-action: manipulation;
+  }
+
+  :is(.app-shell, .modal)
+    :is(.tracker-checklist-row, .task-name, .compact-row, .child-row)
+    > .check-button::before {
+    content: '';
+    position: absolute;
+    inset: 11px;
+    border: 1px solid #8493ad;
+    border-radius: 6px;
+    background: var(--surface);
+    pointer-events: none;
+  }
+
+  :is(.app-shell, .modal)
+    :is(.tracker-checklist-row, .task-name, .compact-row, .child-row)
+    > .check-button.checked::before {
+    background: var(--action);
+    border-color: var(--action);
+  }
+
+  :is(.app-shell, .modal)
+    :is(.tracker-checklist-row, .task-name, .compact-row, .child-row)
+    > .check-button
+    svg {
+    position: relative;
+  }
+
+  .daily-checklist .tracker-checklist-row {
+    min-height: 54px;
+  }
+
+  .daily-checklist .panel-head {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .daily-checklist .daily-task-title {
+    font-size: 1rem;
+  }
+
+  .daily-checklist .daily-task-info {
+    column-gap: 9px;
+  }
+
+  .daily-checklist .daily-task-rates {
+    grid-template-columns: repeat(2, minmax(44px, auto));
+    gap: 6px;
+  }
+
+  .daily-date-bar .calendar-nav .icon-button,
+  .calendar-panel .calendar-nav .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .completion-calendar .calendar-day {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .completion-calendar .calendar-day b {
+    width: min(32px, 100%);
+    font-size: 0.875rem;
+  }
+
+  .calendar-panel > .toolbar {
+    row-gap: 8px;
+  }
+
+  .report-chart-scroll,
+  .habit-scroll,
+  .board {
+    overscroll-behavior-x: contain;
+  }
+
+  .report-graph {
+    --report-plot-height: clamp(165px, 31dvh, 235px);
+  }
+
+  .tracker-analytics .page-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 9px;
+  }
+
+  .report-controls .segmented button {
+    min-height: 40px;
+  }
+
+  .report-date-controls select,
+  .calendar-panel select {
+    min-height: 44px;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  :is(.daily-tracker, .dashboard-efficiency, .calendar-efficiency)
+    .daily-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  :is(.daily-tracker, .dashboard-efficiency, .calendar-efficiency)
+    .daily-metric:first-child {
+    grid-column: 1 / -1;
+  }
+
+  :is(.daily-tracker, .dashboard-efficiency, .calendar-efficiency)
+    .daily-metric {
+    min-width: 0;
+    gap: 6px;
+    padding: 10px;
+  }
+
+  :is(.daily-tracker, .dashboard-efficiency, .calendar-efficiency)
+    .daily-metric
+    h2 {
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  :is(.daily-tracker, .dashboard-efficiency, .calendar-efficiency)
+    .daily-metric
+    p {
+    font-size: 0.78rem;
+  }
+
+  .daily-metric .ring {
+    width: 48px !important;
+    height: 48px !important;
+    font-size: 0.875rem;
+  }
+
+  .calendar-efficiency .daily-metric-visual {
+    min-height: 39px;
+    padding: 4px;
+  }
+
+  .calendar-efficiency-bars {
+    gap: 2px;
+  }
+
+  .calendar-efficiency-track {
+    height: 20px;
+  }
+
+  .task-list .table-head {
+    display: none;
+  }
+
+  .task-list .task-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 5px 9px;
+    padding: 8px 12px 12px;
+  }
+
+  .task-list .task-name {
+    grid-column: 1 / -1;
+    gap: 8px;
+  }
+
+  .task-list .task-line .row-title strong {
+    font-size: 1rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .task-list .task-line .row-title span,
+  .task-list .task-line .row-date,
+  .task-list .task-line .pill,
+  .task-list .task-line .status-pill {
+    font-size: 0.8rem;
+  }
+
+  .task-list .task-line .row-date {
+    justify-self: center;
+  }
+
+  .task-list .task-line .status-pill {
+    justify-self: end;
+  }
+
+  .detail-grid,
+  .card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

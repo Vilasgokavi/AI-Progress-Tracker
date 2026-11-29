@@ -1,0 +1,365 @@
+.tracker-goal-controls {
+  margin-bottom: 14px;
+}
+
+.tracker-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tracker-checklist-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 47px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tracker-checklist-row:last-child {
+  border-bottom: 0;
+}
+
+.tracker-habit-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.tracker-habit-title:hover {
+  color: var(--primary);
+}
+
+.tracker-history {
+  margin-top: 12px;
+}
+
+.tracker-history > summary {
+  width: fit-content;
+  padding: 6px 3px;
+  font-weight: 650;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.tracker-history > div {
+  margin-top: 10px;
+}
+
+.tracker-analytics {
+  max-width: 960px;
+}
+
+.weekly-review {
+  margin-top: 14px;
+}
+
+.weekly-review .panel-head {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.weekly-review-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.weekly-review-result {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.weekly-review-result strong {
+  display: block;
+}
+
+.report-controls,
+.report-date-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.report-controls {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.report-period {
+  margin: 0 0 10px;
+}
+
+.report-period p,
+.report-note {
+  font-size: 0.84rem;
+}
+
+.report-period p {
+  margin-top: 3px;
+}
+
+.report-graph {
+  --report-plot-height: clamp(200px, 36dvh, 315px);
+  --report-plot-padding: 12px;
+}
+
+.report-plot {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.report-axis {
+  position: relative;
+  height: var(--report-plot-height);
+  margin-top: var(--report-plot-padding);
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-axis span {
+  position: absolute;
+  right: 7px;
+  transform: translateY(-50%);
+}
+
+.report-chart-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  padding-top: var(--report-plot-padding);
+  padding-bottom: 5px;
+}
+
+.report-chart-content {
+  position: relative;
+}
+
+.report-grid-lines {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--report-plot-height);
+  border-bottom: 1px solid var(--line);
+  background-image: linear-gradient(
+    to bottom,
+    var(--line) 1px,
+    transparent 1px
+  );
+  background-size: 100% 25%;
+  pointer-events: none;
+}
+
+.report-bars {
+  position: relative;
+  display: grid;
+}
+
+.report-bar {
+  display: grid;
+  grid-template-rows: var(--report-plot-height) 27px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 5px;
+  text-align: center;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.report-bar:focus-visible {
+  outline-offset: -2px;
+}
+
+.report-bar-plot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+}
+
+.report-bar-fill {
+  width: min(64%, 42px);
+  background: var(--primary);
+  border-radius: 5px 5px 0 0;
+  opacity: 0.7;
+}
+
+.report-bar[aria-pressed='true'] .report-bar-fill,
+.report-bar:hover .report-bar-fill {
+  opacity: 1;
+}
+
+.report-bar-fill.report-bar-zero {
+  min-height: 3px;
+}
+
+.report-bar-fill.report-bar-missing {
+  width: min(54%, 19px);
+  border-top: 1px dashed var(--muted);
+  border-radius: 0;
+  background: none;
+}
+
+.report-bar-fill.report-bar-rest {
+  min-height: 7px;
+  border-radius: 5px;
+  background: var(--rest-text);
+  opacity: 1;
+}
+
+.report-bar-label {
+  align-self: center;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.report-bar[aria-pressed='true'] .report-bar-label {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.report-bar[data-rest='true'] .report-bar-label {
+  justify-self: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--rest-fill);
+  color: var(--rest-text);
+  font-weight: 700;
+}
+
+.report-rest-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  color: var(--rest-text);
+  font-size: 0.8rem;
+}
+
+.report-rest-legend i {
+  width: 12px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rest-text);
+}
+
+.report-chart-detail,
+.report-chart-values {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.report-chart-detail {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--soft);
+}
+
+.report-chart-values p {
+  font-size: 0.84rem;
+}
+
+.report-chart-values .report-chart-name {
+  color: var(--text);
+  font-weight: 680;
+}
+
+.report-chart-percent {
+  min-width: 55px;
+  color: var(--primary);
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-rest-label {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--rest-fill);
+  color: var(--rest-text);
+  font-size: 0.83rem;
+}
+
+.report-chart-values .report-rest-count {
+  color: var(--rest-text);
+  font-weight: 700;
+}
+
+.report-note {
+  margin-top: 10px;
+}
+
+.report-export {
+  position: relative;
+}
+
+.report-export summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.report-export summary::-webkit-details-marker {
+  display: none;
+}
+
+.report-export-actions {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .report-export-actions {
+    right: auto;
+    left: 0;
+  }
+}
+
+@media print {
+  .tracker-analytics .report-panel {
+    break-inside: auto;
+  }
+
+  .report-chart-scroll {
+    overflow: visible;
+  }
+
+  .report-chart-content {
+    min-width: 0 !important;
+  }
+
+  .report-bar-fill,
+  .report-grid-lines,
+  .report-rest-label,
+  .report-rest-legend i,
+  .report-bar[data-rest='true'] .report-bar-label {
+    print-color-adjust: exact;
+  }
+
+  .report-graph[data-grouping='weekly']
+    .report-bar:not(:nth-child(4n + 1))
+    .report-bar-label {
+    visibility: hidden;
+  }
+}

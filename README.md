@@ -1,0 +1,69 @@
+# ProgressFlow
+
+ProgressFlow is a mobile-friendly tracker for repeating checklists, rest days, goals, habits, and focus sessions. Use it in a browser or install the Android APK. Local workspaces save on the device. Account workspaces sync through Supabase.
+
+## Run locally
+
+Use Node.js 22 or later and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL Vite prints and choose **Use in browser**. Run `npm run build` and `npm run preview` to preview the production frontend.
+
+## Connect Supabase
+
+1. Create a Supabase project and apply the SQL in [supabase/migrations](supabase/migrations) in filename order. For an existing ProgressFlow database, apply pending migrations. You can also run `supabase db push` against a linked project.
+2. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to your project URL and `VITE_SUPABASE_ANON_KEY` to its publishable key or legacy anon key. Use the public browser key here. Keep administrative credentials server-side.
+3. Enable email/password sign-in in Supabase Auth. Set **Site URL** to your production origin. Add the production origin and its `/?recover=1` URL to **Redirect URLs**. Add `http://localhost:5173/` and `http://localhost:5173/?recover=1` while developing. Set up a production SMTP provider for confirmation and password-reset emails.
+4. Restart Vite or rebuild. Create an account, confirm the email, and log in. Use **Settings → Workspace data → Restore from JSON** to bring existing local history into the signed-in workspace.
+
+Email and password use Supabase Auth. Row-level policies scope each table to the authenticated owner. Composite foreign keys enforce ownership of parent records. Private Realtime broadcasts announce workspace changes, and the client reloads scoped rows. User accounts originate in `auth.users`. The `profiles` row stores the editable display name and reminder preferences.
+
+## Publish on GitHub and Vercel
+
+1. Push this directory to a GitHub repository. The project uses the MIT license.
+2. In Vercel, **Add New → Project** and import the repository. Keep the **Vite** framework preset, build command `npm run build`, and output directory `dist`.
+3. Set the two Supabase variables in Vercel for production before building. Set `VITE_GITHUB_REPOSITORY` to `owner/repository` to show a GitHub source link.
+4. Deploy the site. Add the final production origin and recovery URL in Supabase Auth. Verify an email confirmation, login, and password reset on that domain.
+
+## Build and publish an Android APK
+
+The Android app opens the deployed workspace in the phone’s browser through a Custom Tab. It can use the same account and the browser’s downloads and file picker. APKs support Android 6.0 and later.
+
+### Release through GitHub
+
+1. In the repository’s **Settings → Secrets and variables → Actions**, set the repository variable `PROGRESSFLOW_ANDROID_URL` to the production HTTPS origin.
+2. Create and retain an Android release signing keystore. Add its Base64-encoded contents as the `ANDROID_KEYSTORE_B64` GitHub secret. Set `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD`, and `ANDROID_KEY_PASSWORD` as secrets. Reuse the same signing key for future releases so Android can install updates.
+3. Run **Actions → Android release → Run workflow** with a version tag such as `v1.0.0`. The workflow builds, signs, verifies, and publishes `progressflow.apk` to GitHub Releases.
+4. Set `VITE_ANDROID_APK_URL` on Vercel to `https://github.com/OWNER/REPOSITORY/releases/latest/download/progressflow.apk` and redeploy. The **Download app now** page then links to that APK.
+
+### Build locally
+
+Install JDK 17 or later and the Android SDK with platform 35 and build-tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` to those installations. Set `ANDROID_KEYSTORE` to the keystore filename and supply the three signing values above in your shell. Set `PROGRESSFLOW_ANDROID_URL` to preconfigure the launcher. Leaving that variable blank lets the installer enter the site address on the first launch.
+
+```sh
+npm run build:android -- .android-build/progressflow.apk
+```
+
+For a same-site download, place the signed release APK at `public/downloads/progressflow.apk` before building the site. Keep preview and release signing keys separate.
+
+## AI weekly review
+
+Set `GEMINI_API_KEY` as a Vercel runtime secret to enable this feature. The server verifies a Supabase session and allows one request per signed-in account per minute. Only completion counts go to Gemini. Task titles are looked up in the browser.
+
+The browser-only option is available immediately. A production service worker caches the app shell and build assets. Authenticated workspaces can display previously loaded data when connectivity drops. Server writes require a connection. Private-workspace data is cached per account in the browser and cleared on sign-out.
+
+Calendar reminders appear in the in-app notification center. Browser PDF export opens the print dialog with a report layout. Select **Save as PDF** as the print destination. CSV export downloads a spreadsheet-compatible report. In Settings, export or restore workspace JSON. Restore previews missing records and keeps current versions of matching records.
+
+## Code layout
+
+- `src/model.ts` and `src/daily-progress.ts` define workspace records and progress calculations.
+- `src/store.tsx` contains the Supabase client, workspace provider, cache, and mutations.
+- `src/ui.tsx` contains shared, shadcn-style primitives, including accessible Radix dialogs.
+- The remaining `src/` modules contain the page-level features and responsive design system.
+- `supabase/migrations/` contains the PostgreSQL schema, indexes, constraints, and access policies.
+- `api/` contains the Vercel weekly review endpoint.
+- `android/` and `scripts/build-android.mjs` contain the launcher and signing build.
