@@ -17,7 +17,7 @@ Open the URL Vite prints and choose **Use in browser**. Run `npm run build` and 
 
 1. Create a Supabase project and apply the SQL in [supabase/migrations](supabase/migrations) in filename order. For an existing ProgressFlow database, apply pending migrations. You can also run `supabase db push` against a linked project.
 2. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to your project URL and `VITE_SUPABASE_ANON_KEY` to its publishable key or legacy anon key. Use the public browser key here. Keep administrative credentials server-side.
-3. Enable email/password sign-in in Supabase Auth. Set **Site URL** to your production origin. Add the production origin and its `/?recover=1` URL to **Redirect URLs**. Add `http://localhost:5173/` and `http://localhost:5173/?recover=1` while developing. Set up a production SMTP provider for confirmation and password-reset emails.
+3. Enable email/password sign-in in Supabase Auth. Under **Authentication → URL Configuration**, set **Site URL** to your production origin. Add `https://YOUR-VERCEL-DOMAIN/login` for email confirmation and `https://YOUR-VERCEL-DOMAIN/?recover=1` for password resets to **Redirect URLs**. For local development add `http://localhost:5173/login` and `http://localhost:5173/?recover=1`. Set up a production SMTP provider for account emails.
 4. Restart Vite or rebuild. Create an account, confirm the email, and log in. Use **Settings → Workspace data → Restore from JSON** to bring existing local history into the signed-in workspace.
 
 Email and password use Supabase Auth. Row-level policies scope each table to the authenticated owner. Composite foreign keys enforce ownership of parent records. Private Realtime broadcasts announce workspace changes, and the client reloads scoped rows. User accounts originate in `auth.users`. The `profiles` row stores the editable display name and reminder preferences.
@@ -26,8 +26,8 @@ Email and password use Supabase Auth. Row-level policies scope each table to the
 
 1. Push this directory to a GitHub repository. The project uses the MIT license.
 2. In Vercel, **Add New → Project** and import the repository. Keep the **Vite** framework preset, build command `npm run build`, and output directory `dist`.
-3. Set the two Supabase variables in Vercel for production before building. Set `VITE_GITHUB_REPOSITORY` to `owner/repository` to show a GitHub source link.
-4. Deploy the site. Add the final production origin and recovery URL in Supabase Auth. Verify an email confirmation, login, and password reset on that domain.
+3. In **Settings → Environment Variables**, set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_ANON_KEY` to the publishable key for Production. Set `GEMINI_API_KEY` separately if using AI reviews. Set `VITE_GITHUB_REPOSITORY` to `owner/repository` to show a GitHub source link.
+4. Deploy the site, then configure the production redirect URLs in Supabase Auth as described above. Open `/signup` and `/login` on your Vercel domain. Verify email confirmation, login, and password reset on that domain.
 
 ## Build and publish an Android APK
 

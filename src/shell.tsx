@@ -162,7 +162,14 @@ export function Workspace({
         <div className="skeleton" />
       </div>
     )
-  if (!demo && !session) return <Navigate to="/login" replace />
+  if (!demo && !session)
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ returnTo: location.pathname + location.search }}
+      />
+    )
   return (
     <div className="app-shell">
       <aside className="sidebar">

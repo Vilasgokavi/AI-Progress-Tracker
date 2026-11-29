@@ -2,6 +2,15 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/signup", "destination": "/index.html" },
+    { "source": "/register", "destination": "/index.html" },
+    { "source": "/forgot", "destination": "/index.html" },
+    { "source": "/demo", "destination": "/index.html" },
+    { "source": "/download", "destination": "/index.html" },
+    { "source": "/app/:path*", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/sw.js",

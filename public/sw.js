@@ -36,13 +36,14 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
-  if (request.mode === 'navigate' && url.pathname === ROOT) {
+  const workspace = url.pathname === '/app' || url.pathname.startsWith('/app/')
+  if (request.mode === 'navigate' && (url.pathname === ROOT || workspace)) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE)
         try {
           const response = await fetch(request)
-          if (response.ok) {
+          if (response.ok && url.pathname === ROOT) {
             const html = await response.clone().text()
             if (html.includes('id="root"'))
               await cache.put(ROOT, response.clone())

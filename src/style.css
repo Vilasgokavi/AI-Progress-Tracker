@@ -2061,12 +2061,12 @@ legend {
   padding: 21px clamp(16px, 4vw, 45px);
 }
 .auth-card {
-  width: min(425px, calc(100% - 30px));
-  margin: clamp(35px, 10vh, 105px) auto 0;
-  padding: 25px;
+  width: min(440px, calc(100% - 32px));
+  margin: clamp(6px, 4vh, 48px) auto 28px;
+  padding: clamp(16px, 5vw, 27px);
 }
 .auth-card h1 {
-  font-size: 1.8rem;
+  font-size: clamp(1.6rem, 5vw, 2rem);
 }
 .auth-card > p {
   margin: 7px 0 17px;
@@ -2101,6 +2101,12 @@ legend {
 }
 .auth-reveal {
   justify-self: start;
+  min-height: 44px;
+}
+.auth-card input {
+  font-size: 1rem;
+}
+.auth-card .form-stack > .button {
   min-height: 44px;
 }
 .download-card > .tile-icon {

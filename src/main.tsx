@@ -8,7 +8,15 @@ import {
   LayoutDashboard,
   Target,
 } from 'lucide-react'
-import { HashRouter, Link, Route, Routes, useNavigate } from 'react-router-dom'
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom'
 import { Account } from './account'
 import { DownloadApp, sourceUrl } from './download-app'
 import { client, Provider, useStore } from './store'
@@ -60,7 +68,7 @@ function Landing() {
             <div className="landing-actions">
               {client && (
                 <Link
-                  to={session && !localWorkspace ? '/app' : '/register'}
+                  to={session && !localWorkspace ? '/app' : '/signup'}
                   className="button button-primary"
                 >
                   {session && !localWorkspace
@@ -137,6 +145,7 @@ function DemoEntry() {
 }
 function App() {
   const { recovery } = useStore()
+  const { search } = useLocation()
   const [theme, setTheme] = useState(
     () => localStorage.getItem('progressflow.theme') ?? 'light',
   )
@@ -147,7 +156,7 @@ function App() {
       ?.setAttribute('content', theme === 'dark' ? '#152019' : '#f4f5ef')
     localStorage.setItem('progressflow.theme', theme)
   }, [theme])
-  if (recovery || new URLSearchParams(location.search).get('recover') === '1')
+  if (recovery || new URLSearchParams(search).get('recover') === '1')
     return <Account key="recover" mode="recover" />
   return (
     <Routes>
@@ -155,9 +164,10 @@ function App() {
       <Route path="/demo" element={<DemoEntry />} />
       <Route path="/login" element={<Account key="login" mode="login" />} />
       <Route
-        path="/register"
-        element={<Account key="register" mode="register" />}
+        path="/signup"
+        element={<Account key="signup" mode="register" />}
       />
+      <Route path="/register" element={<Navigate to="/signup" replace />} />
       <Route path="/forgot" element={<Account key="forgot" mode="forgot" />} />
       <Route path="/download" element={<DownloadApp />} />
       <Route
@@ -168,12 +178,25 @@ function App() {
     </Routes>
   )
 }
+
+// Keep old shared tracker links while leaving Supabase's email token fragments intact.
+const legacyPath = window.location.hash.slice(1)
+if (window.location.pathname === '/' && /^\/(?![/\\])/.test(legacyPath)) {
+  const destination = new URL(legacyPath, window.location.origin)
+  if (destination.origin === window.location.origin) {
+    const params = new URLSearchParams(window.location.search)
+    for (const [name, value] of destination.searchParams) params.set(name, value)
+    destination.search = params.toString()
+    window.history.replaceState(window.history.state, '', destination)
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
-  <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
     <Provider>
       <App />
     </Provider>
-  </HashRouter>,
+  </BrowserRouter>,
 )
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
   window.addEventListener('load', () => {

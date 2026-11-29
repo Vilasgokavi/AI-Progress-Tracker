@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bell, Download, LogOut, Plus, Settings2, Trash2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { exportWorkspace } from './analytics'
 import { RestoreWorkspaceButton } from './backup-restore'
@@ -22,6 +22,11 @@ type Mode = 'login' | 'register' | 'forgot' | 'recover'
 export function Account({ mode }: { mode: Mode }) {
   const { session, demo, ready, recovery, enterDemo, endRecovery } = useStore()
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const workspace =
+    typeof state?.returnTo === 'string' && /^\/app(?:[/?]|$)/.test(state.returnTo)
+      ? state.returnTo
+      : '/app'
   const [message, setMessage] = useState(''),
     [problem, setProblem] = useState('')
   const [revealed, setRevealed] = useState(false)
@@ -66,14 +71,19 @@ export function Account({ mode }: { mode: Mode }) {
   useEffect(() => {
     if (accountMode && ready && session && demo && !recovery) endRecovery()
   }, [accountMode, ready, session, demo, recovery, endRecovery])
-  if (ready && session && !demo && mode !== 'recover' && !recovery)
-    return <Navigate to="/app" replace />
   const title = {
-    login: 'Log in',
-    register: 'Create an account',
+    login: 'Log in to ProgressFlow',
+    register: 'Create your account',
     forgot: 'Reset your password',
     recover: 'Choose a new password',
   }[mode]
+  useEffect(() => {
+    const previous = document.title
+    document.title = title
+    return () => { document.title = previous }
+  }, [title])
+  if (ready && session && !demo && mode !== 'recover' && !recovery)
+    return <Navigate to={workspace} replace />
   const explain = {
     login: 'Open your synced ProgressFlow workspace.',
     register: 'Keep your progress in sync across devices with one account.',
@@ -85,7 +95,7 @@ export function Account({ mode }: { mode: Mode }) {
     setProblem('')
     setMessage('')
     try {
-      const redirect = window.location.origin + window.location.pathname
+      const origin = window.location.origin
       if (mode === 'login') {
         const { error } = await client.auth.signInWithPassword({
           email: form.email,
@@ -93,22 +103,22 @@ export function Account({ mode }: { mode: Mode }) {
         })
         if (error) throw error
         endRecovery()
-        navigate('/app')
+        navigate(workspace, { replace: true })
       } else if (mode === 'register') {
         const { data, error } = await client.auth.signUp({
           email: form.email,
           password: form.password,
-          options: { emailRedirectTo: redirect, data: { name: form.name } },
+          options: { emailRedirectTo: origin + '/login', data: { name: form.name } },
         })
         if (error) throw error
         if (data.session) {
           endRecovery()
-          navigate('/app')
+          navigate(workspace, { replace: true })
         } else
-          setMessage('Check your inbox for the confirmation link, then log in.')
+          setMessage('Check your inbox and open the confirmation link to finish signing up.')
       } else if (mode === 'forgot') {
         const { error } = await client.auth.resetPasswordForEmail(form.email, {
-          redirectTo: redirect + '?recover=1',
+          redirectTo: origin + '/?recover=1',
         })
         if (error) throw error
         setMessage(
@@ -121,13 +131,8 @@ export function Account({ mode }: { mode: Mode }) {
           password: form.password,
         })
         if (error) throw error
-        window.history.replaceState(
-          {},
-          '',
-          window.location.pathname + window.location.hash,
-        )
         endRecovery()
-        navigate('/app')
+        navigate('/app', { replace: true })
       }
     } catch (error) {
       setProblem(errorText(error))
@@ -142,24 +147,26 @@ export function Account({ mode }: { mode: Mode }) {
         </Link>
       </div>
       <Panel className="auth-card">
+        <h1>{title}</h1>
+        <p>{explain}</p>
         {accountMode && (
           <nav className="auth-choice" aria-label="Account">
             <Link
               to="/login"
+              state={state}
               aria-current={mode === 'login' ? 'page' : undefined}
             >
               Log in
             </Link>
             <Link
-              to="/register"
+              to="/signup"
+              state={state}
               aria-current={mode === 'register' ? 'page' : undefined}
             >
               Sign up
             </Link>
           </nav>
         )}
-        <h1>{title}</h1>
-        <p>{explain}</p>
         {!client ? (
           <div className="notice-box">
             <strong>Accounts are unavailable on this site.</strong>
@@ -175,7 +182,7 @@ export function Account({ mode }: { mode: Mode }) {
             </p>
           </div>
         ) : (
-          <form className="form-stack" onSubmit={handleSubmit(submit)}>
+          <form className="form-stack" onSubmit={handleSubmit(submit)} noValidate>
             {mode === 'register' && (
               <Field label="Full name" error={errors.name?.message}>
                 <input autoComplete="name" {...register('name')} />
@@ -185,7 +192,7 @@ export function Account({ mode }: { mode: Mode }) {
               <Field label="Email address" error={errors.email?.message}>
                 <input
                   type="email"
-                  autoComplete="email"
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
                   {...register('email')}
                 />
               </Field>
@@ -226,7 +233,7 @@ export function Account({ mode }: { mode: Mode }) {
               </button>
             )}
             {mode === 'login' && (
-              <Link className="text-link" to="/forgot">
+              <Link className="text-link" to="/forgot" state={state}>
                 Forgot your password?
               </Link>
             )}
@@ -257,11 +264,11 @@ export function Account({ mode }: { mode: Mode }) {
           </form>
         )}
         <div className="auth-actions">
-          {!accountMode && <Link to="/login">Back to login</Link>}
+          {!accountMode && <Link to="/login" state={state}>Back to login</Link>}
           <Button
             onClick={() => {
               enterDemo()
-              navigate('/app')
+              navigate(workspace, { replace: true })
             }}
           >
             Continue without an account
