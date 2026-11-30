@@ -17,10 +17,21 @@ Open the URL Vite prints and choose **Use in browser**. Run `npm run build` and 
 
 1. Create a Supabase project and apply the SQL in [supabase/migrations](supabase/migrations) in filename order. For an existing ProgressFlow database, apply pending migrations. You can also run `supabase db push` against a linked project.
 2. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to your project URL and `VITE_SUPABASE_ANON_KEY` to its publishable key or legacy anon key. Use the public browser key here. Keep administrative credentials server-side.
-3. Enable email/password sign-in in Supabase Auth. Under **Authentication → URL Configuration**, set **Site URL** to your production origin. Add `https://YOUR-VERCEL-DOMAIN/login` for email confirmation and `https://YOUR-VERCEL-DOMAIN/?recover=1` for password resets to **Redirect URLs**. For local development add `http://localhost:5173/login` and `http://localhost:5173/?recover=1`. Set up a production SMTP provider for account emails.
-4. Restart Vite or rebuild. Create an account, confirm the email, and log in. Use **Settings → Workspace data → Restore from JSON** to bring existing local history into the signed-in workspace.
+3. Enable the Email provider and **Confirm email** in Supabase Auth, then configure the [signup code email](#configure-the-signup-code-email). Under **Authentication → URL Configuration**, set **Site URL** to your production origin. Add `https://YOUR-VERCEL-DOMAIN/login` for confirmation links already in circulation and `https://YOUR-VERCEL-DOMAIN/?recover=1` for password resets to **Redirect URLs**. For local development add `http://localhost:5173/login` and `http://localhost:5173/?recover=1`.
+4. Restart Vite or rebuild. Create an account at `/signup`, enter the emailed code, and verify that password login works at `/login`. Use **Settings → Workspace data → Restore from JSON** to bring existing local history into the signed-in workspace.
 
 Email and password use Supabase Auth. Row-level policies scope each table to the authenticated owner. Composite foreign keys enforce ownership of parent records. Private Realtime broadcasts announce workspace changes, and the client reloads scoped rows. User accounts originate in `auth.users`. The `profiles` row stores the editable display name and reminder preferences.
+
+### Configure the signup code email
+
+In your Supabase project, go to **Authentication → Email Templates → Confirm signup**. Use **Your ProgressFlow verification code** as the subject and paste this HTML into the message body. Keep the OTP length at six digits.
+
+```html
+<p>Your ProgressFlow verification code is <strong>{{ .Token }}</strong>.</p>
+<p>Enter it on the signup page to finish creating your account.</p>
+```
+
+Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supabase before opening signup to the public. The built-in sender only delivers to project team addresses. No additional Vercel API key is required.
 
 ## Publish on GitHub and Vercel
 

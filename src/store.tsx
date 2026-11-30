@@ -37,6 +37,19 @@ const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const client =
   url && key && !url.includes('YOUR_PROJECT') ? createClient(url, key) : null
+
+export async function requireSignupEmailConfirmation() {
+  const response = await fetch(new URL('auth/v1/settings', url.replace(/\/?$/, '/')), {
+    headers: { apikey: key },
+    cache: 'no-store',
+  })
+  if (!response.ok)
+    throw new Error('Could not check email verification settings. Try again.')
+  const settings = await response.json()
+  if (settings?.mailer_autoconfirm !== false)
+    throw new Error('Signup needs email verification enabled. Contact the site owner.')
+}
+
 const DEMO = 'progressflow.demo.v1'
 const CACHE = 'progressflow.account.v1.'
 type DailyRoutineChange = Partial<Pick<DailyRoutine, 'title' | 'ends_on'>>

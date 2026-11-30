@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Bell, Download, LogOut, Plus, Settings2, Trash2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -7,7 +7,12 @@ import { z } from 'zod'
 import { exportWorkspace } from './analytics'
 import { RestoreWorkspaceButton } from './backup-restore'
 import { categories, id } from './model'
-import { client, errorText, useStore } from './store'
+import {
+  client,
+  errorText,
+  requireSignupEmailConfirmation,
+  useStore,
+} from './store'
 import {
   Button,
   Field,
@@ -19,6 +24,8 @@ import {
 } from './ui'
 
 type Mode = 'login' | 'register' | 'forgot' | 'recover'
+const signupEmailKey = 'progressflow.pending-signup-email'
+
 export function Account({ mode }: { mode: Mode }) {
   const { session, demo, ready, recovery, enterDemo, endRecovery } = useStore()
   const navigate = useNavigate()
@@ -30,6 +37,9 @@ export function Account({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState(''),
     [problem, setProblem] = useState('')
   const [revealed, setRevealed] = useState(false)
+  const [pendingEmail, setPendingEmail] = useState(() =>
+    mode === 'register' ? sessionStorage.getItem(signupEmailKey) ?? '' : '',
+  )
   const accountMode = mode === 'login' || mode === 'register'
   const confirmPassword = mode === 'register' || mode === 'recover'
   const needsEmail = mode !== 'recover',
@@ -73,7 +83,7 @@ export function Account({ mode }: { mode: Mode }) {
   }, [accountMode, ready, session, demo, recovery, endRecovery])
   const title = {
     login: 'Log in to ProgressFlow',
-    register: 'Create your account',
+    register: pendingEmail ? 'Verify your email' : 'Create your account',
     forgot: 'Reset your password',
     recover: 'Choose a new password',
   }[mode]
@@ -82,14 +92,21 @@ export function Account({ mode }: { mode: Mode }) {
     document.title = title
     return () => { document.title = previous }
   }, [title])
-  if (ready && session && !demo && mode !== 'recover' && !recovery)
+  if (ready && session && !demo && mode !== 'recover' && !recovery && !isSubmitting)
     return <Navigate to={workspace} replace />
   const explain = {
     login: 'Open your synced ProgressFlow workspace.',
-    register: 'Keep your progress in sync across devices with one account.',
+    register: 'We’ll email you a code to confirm your new account.',
     forgot: 'We’ll send a reset link to your email.',
     recover: 'Use at least eight characters for your new password.',
   }[mode]
+
+  function finishSignup() {
+    sessionStorage.removeItem(signupEmailKey)
+    endRecovery()
+    navigate(workspace, { replace: true })
+  }
+
   async function submit(form: z.infer<typeof schema>) {
     if (!client) return
     setProblem('')
@@ -101,10 +118,17 @@ export function Account({ mode }: { mode: Mode }) {
           email: form.email,
           password: form.password,
         })
+        if (error?.code === 'email_not_confirmed') {
+          sessionStorage.setItem(signupEmailKey, form.email)
+          navigate('/signup', { state, replace: true })
+          return
+        }
         if (error) throw error
+        sessionStorage.removeItem(signupEmailKey)
         endRecovery()
         navigate(workspace, { replace: true })
       } else if (mode === 'register') {
+        await requireSignupEmailConfirmation()
         const { data, error } = await client.auth.signUp({
           email: form.email,
           password: form.password,
@@ -112,10 +136,11 @@ export function Account({ mode }: { mode: Mode }) {
         })
         if (error) throw error
         if (data.session) {
-          endRecovery()
-          navigate(workspace, { replace: true })
-        } else
-          setMessage('Check your inbox and open the confirmation link to finish signing up.')
+          await client.auth.signOut({ scope: 'local' })
+          throw new Error('Signup needs email verification enabled. Contact the site owner.')
+        }
+        sessionStorage.setItem(signupEmailKey, form.email)
+        setPendingEmail(form.email)
       } else if (mode === 'forgot') {
         const { error } = await client.auth.resetPasswordForEmail(form.email, {
           redirectTo: origin + '/?recover=1',
@@ -148,8 +173,14 @@ export function Account({ mode }: { mode: Mode }) {
       </div>
       <Panel className="auth-card">
         <h1>{title}</h1>
-        <p>{explain}</p>
-        {accountMode && (
+        {pendingEmail ? (
+          <p>
+            Enter the six-digit code from the email sent to <strong>{pendingEmail}</strong>.
+          </p>
+        ) : (
+          <p>{explain}</p>
+        )}
+        {accountMode && !pendingEmail && (
           <nav className="auth-choice" aria-label="Account">
             <Link
               to="/login"
@@ -172,6 +203,16 @@ export function Account({ mode }: { mode: Mode }) {
             <strong>Accounts are unavailable on this site.</strong>
             <p>Open a local workspace to track progress on this device.</p>
           </div>
+        ) : pendingEmail ? (
+          <SignupCode
+            email={pendingEmail}
+            onVerified={finishSignup}
+            onBack={() => {
+              sessionStorage.removeItem(signupEmailKey)
+              setPendingEmail('')
+              setRevealed(false)
+            }}
+          />
         ) : ready && mode === 'recover' && !session ? (
           <div className="notice-box">
             <strong>This reset link has expired or is invalid.</strong>
@@ -256,7 +297,7 @@ export function Account({ mode }: { mode: Mode }) {
                 ? 'Please wait…'
                 : {
                     login: 'Log in',
-                    register: 'Create account',
+                    register: 'Send verification code',
                     forgot: 'Send reset link',
                     recover: 'Update password',
                   }[mode]}
@@ -278,6 +319,95 @@ export function Account({ mode }: { mode: Mode }) {
     </main>
   )
 }
+
+function SignupCode({ email, onVerified, onBack }: {
+  email: string
+  onVerified: () => void
+  onBack: () => void
+}) {
+  const [code, setCode] = useState('')
+  const [problem, setProblem] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState<'verify' | 'resend'>()
+
+  async function verify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!client || busy) return
+    if (!/^\d{6}$/.test(code)) {
+      setProblem('Enter the six-digit verification code.')
+      return
+    }
+    setBusy('verify')
+    setProblem('')
+    setMessage('')
+    try {
+      const { data, error } = await client.auth.verifyOtp({
+        email,
+        token: code,
+        type: 'email',
+      })
+      if (error?.code === 'otp_expired')
+        throw new Error('That code is invalid or expired. Check it or request a new one.')
+      if (error) throw error
+      if (!data.session) throw new Error('The code could not be verified. Please try again.')
+      onVerified()
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  async function resend() {
+    if (!client || busy) return
+    setBusy('resend')
+    setProblem('')
+    setMessage('')
+    try {
+      const { error } = await client.auth.resend({
+        email,
+        type: 'signup',
+        options: { emailRedirectTo: window.location.origin + '/login' },
+      })
+      if (error) throw error
+      setCode('')
+      setMessage('A new code was requested. Check your inbox and spam folder.')
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  return (
+    <form className="form-stack" onSubmit={verify} noValidate>
+      <Field label="Verification code">
+        <input
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          value={code}
+          disabled={Boolean(busy)}
+          onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+        />
+      </Field>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {message && <p className="notice-box" role="status">{message}</p>}
+      <Button variant="primary" type="submit" disabled={Boolean(busy)}>
+        {busy === 'verify' ? 'Verifying…' : 'Verify email'}
+      </Button>
+      <div className="auth-code-actions">
+        <button type="button" className="text-link" disabled={Boolean(busy)} onClick={resend}>
+          {busy === 'resend' ? 'Sending…' : 'Resend code'}
+        </button>
+        <button type="button" className="text-link" disabled={Boolean(busy)} onClick={onBack}>
+          Change email
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function Settings({
   name,
   theme,

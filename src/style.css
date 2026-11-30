@@ -2109,6 +2109,18 @@ legend {
 .auth-card .form-stack > .button {
   min-height: 44px;
 }
+.auth-card > p strong {
+  overflow-wrap: anywhere;
+}
+.auth-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.auth-code-actions button {
+  min-height: 44px;
+}
 .download-card > .tile-icon {
   margin-bottom: 10px;
 }
