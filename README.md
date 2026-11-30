@@ -37,7 +37,7 @@ Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supa
 
 1. Push this directory to a GitHub repository. The project uses the MIT license.
 2. In Vercel, **Add New → Project** and import the repository. Keep the **Vite** framework preset, build command `npm run build`, and output directory `dist`.
-3. In **Settings → Environment Variables**, set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_ANON_KEY` to the publishable key for Production. Set `GEMINI_API_KEY` separately if using AI reviews. Set `VITE_GITHUB_REPOSITORY` to `owner/repository` to show a GitHub source link.
+3. The Vercel Supabase integration supplies the project URL and publishable key automatically. For manual setup, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Settings → Environment Variables** for Production. Use the publishable key in that field. Set `GEMINI_API_KEY` separately as a secret if using AI reviews. Set `VITE_GITHUB_REPOSITORY` to `owner/repository` to show a GitHub source link.
 4. Deploy the site, then configure the production redirect URLs in Supabase Auth as described above. Open `/signup` and `/login` on your Vercel domain. Verify email confirmation, login, and password reset on that domain.
 
 ## Build and publish an Android APK

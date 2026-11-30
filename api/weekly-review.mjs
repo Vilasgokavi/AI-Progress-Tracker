@@ -1,10 +1,10 @@
 import { weeklyReview } from '../server/weekly-review.mjs'
+import { resolveSupabaseConfig } from '../server/supabase-config.mjs'
 
 async function authorize(request) {
   const authorization = request.headers.get('authorization')
   if (!authorization?.startsWith('Bearer ')) return 401
-  const url = process.env.VITE_SUPABASE_URL
-  const key = process.env.VITE_SUPABASE_ANON_KEY
+  const { url, key } = resolveSupabaseConfig(process.env)
   if (!url || !key) return 503
 
   try {
