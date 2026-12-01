@@ -42,9 +42,14 @@ function Landing() {
               My workspace
             </Link>
           ) : (
-            <Link to="/login" className="button button-secondary">
-              Log in
-            </Link>
+            <>
+              <Link to="/login" className="button button-secondary">
+                Log in
+              </Link>
+              <Link to="/signup" className="button button-primary">
+                Sign up
+              </Link>
+            </>
           )}
           <Link
             to="/download"

@@ -365,8 +365,8 @@ export function Workspace({
                   </Link>
                   <button
                     onClick={async () => {
-                      await logout()
-                      navigate('/')
+                      if (await logout())
+                        navigate(demo ? '/' : '/login', { replace: true })
                     }}
                   >
                     <LogOut size={17} />

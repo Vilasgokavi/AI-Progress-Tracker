@@ -52,6 +52,7 @@ export async function requireSignupEmailConfirmation() {
 
 const DEMO = 'progressflow.demo.v1'
 const CACHE = 'progressflow.account.v1.'
+export const signupEmailKey = 'progressflow.pending-signup-email'
 type DailyRoutineChange = Partial<Pick<DailyRoutine, 'title' | 'ends_on'>>
 export const errorText = (error: unknown) =>
   typeof error === 'object' && error && 'message' in error
@@ -97,7 +98,7 @@ type Store = {
   recovery: boolean
   refresh: () => Promise<void>
   enterDemo: () => void
-  logout: () => Promise<void>
+  logout: () => Promise<boolean>
   endRecovery: () => void
   save: <K extends Table>(table: K, row: Data[K][number]) => Promise<boolean>
   addDailyRoutines: (tasks: DailyRoutine[]) => Promise<boolean>
@@ -590,12 +591,14 @@ export function Provider({ children }: { children: ReactNode }) {
       const { error } = await client.auth.signOut()
       if (error) {
         notify(error.message)
-        return
+        return false
       }
       if (owner) localStorage.removeItem(CACHE + owner)
     }
     setDemo(false)
     sessionStorage.removeItem('progressflow.demo')
+    sessionStorage.removeItem(signupEmailKey)
+    return true
   }
   function enterDemo() {
     setDemo(true)

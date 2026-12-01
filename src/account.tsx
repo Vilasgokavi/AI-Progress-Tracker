@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type SyntheticEvent } from 'react'
 import { Bell, Download, LogOut, Plus, Settings2, Trash2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -11,6 +11,7 @@ import {
   client,
   errorText,
   requireSignupEmailConfirmation,
+  signupEmailKey,
   useStore,
 } from './store'
 import {
@@ -24,10 +25,9 @@ import {
 } from './ui'
 
 type Mode = 'login' | 'register' | 'forgot' | 'recover'
-const signupEmailKey = 'progressflow.pending-signup-email'
 
 export function Account({ mode }: { mode: Mode }) {
-  const { session, demo, ready, recovery, enterDemo, endRecovery } = useStore()
+  const { session, demo, ready, recovery, endRecovery } = useStore()
   const navigate = useNavigate()
   const { state } = useLocation()
   const workspace =
@@ -37,6 +37,9 @@ export function Account({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState(''),
     [problem, setProblem] = useState('')
   const [revealed, setRevealed] = useState(false)
+  // Browsers can autofill saved credentials on a newly mounted form.
+  const [emailFocused, setEmailFocused] = useState(false)
+  const [passwordFocused, setPasswordFocused] = useState(false)
   const [pendingEmail, setPendingEmail] = useState(() =>
     mode === 'register' ? sessionStorage.getItem(signupEmailKey) ?? '' : '',
   )
@@ -105,6 +108,15 @@ export function Account({ mode }: { mode: Mode }) {
     sessionStorage.removeItem(signupEmailKey)
     endRecovery()
     navigate(workspace, { replace: true })
+  }
+
+  function unlockCredential(event: SyntheticEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    if (!input.readOnly) return
+    // Enable the field before the browser opens its keyboard on tap.
+    input.readOnly = false
+    if (input.name === 'email') setEmailFocused(true)
+    else setPasswordFocused(true)
   }
 
   async function submit(form: z.infer<typeof schema>) {
@@ -223,7 +235,12 @@ export function Account({ mode }: { mode: Mode }) {
             </p>
           </div>
         ) : (
-          <form className="form-stack" onSubmit={handleSubmit(submit)} noValidate>
+          <form
+            className="form-stack"
+            onSubmit={handleSubmit(submit)}
+            autoComplete={mode === 'login' ? 'off' : undefined}
+            noValidate
+          >
             {mode === 'register' && (
               <Field label="Full name" error={errors.name?.message}>
                 <input autoComplete="name" {...register('name')} />
@@ -233,7 +250,10 @@ export function Account({ mode }: { mode: Mode }) {
               <Field label="Email address" error={errors.email?.message}>
                 <input
                   type="email"
-                  autoComplete={mode === 'login' ? 'username' : 'email'}
+                  autoComplete={mode === 'login' ? 'off' : 'email'}
+                  readOnly={mode === 'login' && !emailFocused}
+                  onFocus={unlockCredential}
+                  onPointerDown={unlockCredential}
                   {...register('email')}
                 />
               </Field>
@@ -246,8 +266,11 @@ export function Account({ mode }: { mode: Mode }) {
                 <input
                   type={revealed ? 'text' : 'password'}
                   autoComplete={
-                    mode === 'login' ? 'current-password' : 'new-password'
+                    mode === 'login' ? 'off' : 'new-password'
                   }
+                  readOnly={mode === 'login' && !passwordFocused}
+                  onFocus={unlockCredential}
+                  onPointerDown={unlockCredential}
                   {...register('password')}
                 />
               </Field>
@@ -304,17 +327,11 @@ export function Account({ mode }: { mode: Mode }) {
             </Button>
           </form>
         )}
-        <div className="auth-actions">
-          {!accountMode && <Link to="/login" state={state}>Back to login</Link>}
-          <Button
-            onClick={() => {
-              enterDemo()
-              navigate(workspace, { replace: true })
-            }}
-          >
-            Continue without an account
-          </Button>
-        </div>
+        {!accountMode && (
+          <div className="auth-actions">
+            <Link to="/login" state={state}>Back to login</Link>
+          </div>
+        )}
       </Panel>
     </main>
   )
@@ -607,8 +624,8 @@ export function Settings({
               <Button
                 icon={LogOut}
                 onClick={async () => {
-                  await logout()
-                  navigate('/')
+                  if (await logout())
+                    navigate(demo ? '/' : '/login', { replace: true })
                 }}
               >
                 {demo ? 'Close workspace' : 'Sign out'}

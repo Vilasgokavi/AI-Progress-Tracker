@@ -2131,6 +2131,9 @@ legend {
   overflow-wrap: anywhere;
 }
 @media (max-width: 420px) {
+  .landing-nav {
+    flex-wrap: wrap;
+  }
   .landing-footer {
     flex-wrap: wrap;
   }
@@ -2139,6 +2142,7 @@ legend {
   }
   .landing-nav .public-actions {
     gap: 4px;
+    margin-inline-start: auto;
   }
   .landing-nav .public-actions .button-ghost {
     width: 44px;
@@ -2149,11 +2153,6 @@ legend {
   }
 }
 .auth-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
   margin-top: 15px;
 }
 .auth-actions a {
