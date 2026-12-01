@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Activity,
   BarChart3,
   Bell,
   CalendarDays,
   CheckCheck,
   ChevronsUpDown,
-  CircleHelp,
   ClipboardList,
   LayoutDashboard,
   ListChecks,
@@ -70,7 +68,6 @@ export function Workspace({
 }) {
   const {
     data,
-    demo,
     session,
     ready,
     loading,
@@ -91,11 +88,9 @@ export function Workspace({
   const location = useLocation()
   const name =
     data.profiles[0]?.name ??
-    (demo
-      ? 'My workspace'
-      : session?.user.user_metadata?.name ||
-        session?.user.email?.split('@')[0] ||
-        'My workspace')
+    (session?.user.user_metadata?.name ||
+      session?.user.email?.split('@')[0] ||
+      'My workspace')
   const label =
     nav.find((n) => workspacePath(n.path) === location.pathname)?.label ??
     'Settings'
@@ -155,14 +150,14 @@ export function Workspace({
     phone?.addEventListener?.('change', closeAfterResize)
     return () => phone?.removeEventListener?.('change', closeAfterResize)
   }, [])
-  if (!ready && !demo)
+  if (!ready)
     return (
       <div className="app-loading">
         <Logo />
         <div className="skeleton" />
       </div>
     )
-  if (!demo && !session)
+  if (!session)
     return (
       <Navigate
         to="/login"
@@ -193,25 +188,11 @@ export function Workspace({
           </NavLink>
         </nav>
         <div className="sidebar-bottom">
-          {demo && (
-            <div className="demo-note">
-              <span className="tile-icon purple">
-                <Activity size={18} />
-              </span>
-              <div>
-                <strong>Local workspace</strong>
-                <span>Saved in this browser</span>
-              </div>
-              <Link to="/" aria-label="About ProgressFlow">
-                <CircleHelp size={17} />
-              </Link>
-            </div>
-          )}
           <Link to="/app/settings" className="sidebar-profile">
             <span className="avatar">{initials(name)}</span>
             <span>
               <strong>{name}</strong>
-              <small>{demo ? 'Personal workspace' : 'My account'}</small>
+              <small>My account</small>
             </span>
             <ChevronsUpDown size={15} />
           </Link>
@@ -366,11 +347,11 @@ export function Workspace({
                   <button
                     onClick={async () => {
                       if (await logout())
-                        navigate(demo ? '/' : '/login', { replace: true })
+                        navigate('/login', { replace: true })
                     }}
                   >
                     <LogOut size={17} />
-                    {demo ? 'Close workspace' : 'Sign out'}
+                    Sign out
                   </button>
                 </div>
               )}
@@ -435,7 +416,7 @@ export function Workspace({
             </Routes>
           )}
           <div hidden={location.pathname.replace(/\/$/, '') !== '/app/focus'}>
-            <FocusPage key={demo ? 'demo' : session?.user.id} />
+            <FocusPage key={session.user.id} />
           </div>
         </main>
       </div>

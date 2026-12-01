@@ -1,6 +1,6 @@
 # ProgressFlow
 
-ProgressFlow is a mobile-friendly tracker for repeating checklists, rest days, goals, habits, and focus sessions. Use it in a browser or install the Android APK. Local workspaces save on the device. Account workspaces sync through Supabase.
+ProgressFlow is a mobile-friendly tracker for repeating checklists, rest days, goals, habits, and focus sessions. Sign up or log in from a browser or the Android APK. Workspaces sync through Supabase.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints and choose **Use in browser**. Run `npm run build` and `npm run preview` to preview the production frontend.
+Set up Supabase as described below, then open the URL Vite prints and choose **Sign up** or **Log in**. Run `npm run build` and `npm run preview` to preview the production frontend.
 
 ## Connect Supabase
 
@@ -65,7 +65,7 @@ ProgressFlow's Vercel deployment serves its signed APK directly from `public/dow
 
 Set `GEMINI_API_KEY` as a Vercel runtime secret to enable this feature. The server verifies a Supabase session and allows one request per signed-in account per minute. Only completion counts go to Gemini. Task titles are looked up in the browser.
 
-The browser-only option is available immediately. A production service worker caches the app shell and build assets. Authenticated workspaces can display previously loaded data when connectivity drops. Server writes require a connection. Private-workspace data is cached per account in the browser and cleared on sign-out.
+A production service worker caches the app shell and build assets. Authenticated workspaces can display previously loaded data when connectivity drops. Server writes require a connection. Private-workspace data is cached per account in the browser and cleared on sign-out. If this browser has a workspace from an earlier release, sign in and use **Settings → Workspace data → Export previous browser workspace**, then restore the JSON to your account.
 
 Calendar reminders appear in the in-app notification center. Browser PDF export opens the print dialog with a report layout. Select **Save as PDF** as the print destination. CSV export downloads a spreadsheet-compatible report. In Settings, export or restore workspace JSON. Restore previews missing records and keeps current versions of matching records.
 

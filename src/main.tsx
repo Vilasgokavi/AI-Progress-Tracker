@@ -5,7 +5,6 @@ import {
   Clock3,
   Download,
   Flame,
-  LayoutDashboard,
   Target,
 } from 'lucide-react'
 import {
@@ -15,29 +14,23 @@ import {
   Route,
   Routes,
   useLocation,
-  useNavigate,
 } from 'react-router-dom'
 import { Account } from './account'
 import { DownloadApp, sourceUrl } from './download-app'
 import { client, Provider, useStore } from './store'
 import { Workspace } from './shell'
-import { Button, Logo } from './ui'
+import { Logo } from './ui'
 import './style.css'
 import './mobile.css'
 
 function Landing() {
-  const { enterDemo, session, demo: localWorkspace } = useStore()
-  const navigate = useNavigate()
-  function demo() {
-    enterDemo()
-    navigate('/app')
-  }
+  const { session } = useStore()
   return (
     <div className="landing">
       <header className="landing-nav">
         <Logo />
         <nav className="public-actions" aria-label="Account and app">
-          {session && !localWorkspace ? (
+          {session ? (
             <Link to="/app" className="button button-secondary">
               My workspace
             </Link>
@@ -73,21 +66,12 @@ function Landing() {
             <div className="landing-actions">
               {client && (
                 <Link
-                  to={session && !localWorkspace ? '/app' : '/signup'}
+                  to={session ? '/app' : '/signup'}
                   className="button button-primary"
                 >
-                  {session && !localWorkspace
-                    ? 'Open workspace'
-                    : 'Create account'}
+                  {session ? 'Open workspace' : 'Create account'}
                 </Link>
               )}
-              <Button
-                variant={client ? 'secondary' : 'primary'}
-                icon={LayoutDashboard}
-                onClick={demo}
-              >
-                Use in browser
-              </Button>
               <Link to="/download" className="button button-secondary">
                 <Download size={17} aria-hidden="true" /> Download app now
               </Link>
@@ -139,15 +123,6 @@ function Landing() {
     </div>
   )
 }
-function DemoEntry() {
-  const { enterDemo } = useStore()
-  const navigate = useNavigate()
-  useEffect(() => {
-    enterDemo()
-    navigate('/app', { replace: true })
-  }, [navigate])
-  return null
-}
 function App() {
   const { recovery } = useStore()
   const { search } = useLocation()
@@ -166,7 +141,7 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
-      <Route path="/demo" element={<DemoEntry />} />
+      <Route path="/demo" element={<Navigate to="/app" replace />} />
       <Route path="/login" element={<Account key="login" mode="login" />} />
       <Route
         path="/signup"

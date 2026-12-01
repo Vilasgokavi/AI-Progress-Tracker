@@ -9,7 +9,7 @@ import {
 } from './workspace-backup'
 
 function RestoreDialog({ onClose }: { onClose: () => void }) {
-  const { data, demo, session, restoreWorkspace, notify } = useStore()
+  const { data, session, restoreWorkspace, notify } = useStore()
   const reading = useRef(0)
   const saving = useRef(false)
   const [backup, setBackup] = useState<Data>()
@@ -39,7 +39,7 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
         throw new Error('Choose a backup smaller than 10 MB.')
       const parsed = await prepareWorkspaceBackup(
         await file.text(),
-        demo ? undefined : session?.user.id,
+        session?.user.id,
       )
       if (selection !== reading.current) return
       setBackup(parsed)

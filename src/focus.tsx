@@ -40,8 +40,8 @@ function restore(key: string): Timer {
   }
 }
 export function FocusPage() {
-  const { data, demo, session, save, notify } = useStore()
-  const key = 'progressflow.timer.' + (demo ? 'demo' : session?.user.id)
+  const { data, session, save, notify } = useStore()
+  const key = 'progressflow.timer.' + session?.user.id
   const [timer, setTimer] = useState(() => restore(key))
   const [clock, setClock] = useState(Date.now)
   const [failed, setFailed] = useState(false)

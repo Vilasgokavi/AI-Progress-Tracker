@@ -1,9 +1,5 @@
 import { createClient, type Session } from '@supabase/supabase-js'
-import {
-  isRestDay,
-  routineIsScheduled,
-  upgradeDailyChecklist,
-} from './daily-progress'
+import { isRestDay, upgradeDailyChecklist } from './daily-progress'
 import { removeSampleData } from './sample-cleanup'
 import { planWorkspaceRestore } from './workspace-backup'
 import {
@@ -20,7 +16,6 @@ import {
   empty,
   iso,
   tables,
-  id as newId,
   today,
   type DailyRoutine,
   type DailyRestDay,
@@ -50,7 +45,7 @@ export async function requireSignupEmailConfirmation() {
     throw new Error('Signup needs email verification enabled. Contact the site owner.')
 }
 
-const DEMO = 'progressflow.demo.v1'
+const LEGACY_WORKSPACE = 'progressflow.demo.v1'
 const CACHE = 'progressflow.account.v1.'
 export const signupEmailKey = 'progressflow.pending-signup-email'
 type DailyRoutineChange = Partial<Pick<DailyRoutine, 'title' | 'ends_on'>>
@@ -66,7 +61,7 @@ function read(key: string, fallback: () => Data) {
       value,
     ) as Partial<Data> & { sampleDataRemoved?: boolean }
     const result = { ...empty, ...stored }
-    if (key !== DEMO) return result
+    if (key !== LEGACY_WORKSPACE) return result
     const cleaned = sampleDataRemoved ? result : removeSampleData(result)
     return Array.isArray(stored.daily_routines)
       ? cleaned
@@ -75,29 +70,25 @@ function read(key: string, fallback: () => Data) {
     return fallback()
   }
 }
+
+export function previousBrowserWorkspace() {
+  const data = read(LEGACY_WORKSPACE, () => empty)
+  return tables.some((table) => data[table]?.length) ? data : undefined
+}
+
 function write(key: string, value: Data) {
   try {
-    localStorage.setItem(
-      key,
-      JSON.stringify(
-        key === DEMO ? { ...value, sampleDataRemoved: true } : value,
-      ),
-    )
-    return true
-  } catch {
-    return false
-  }
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {}
 }
 type Store = {
   data: Data
-  demo: boolean
   session: Session | null
   ready: boolean
   loading: boolean
   problem: string
   recovery: boolean
   refresh: () => Promise<void>
-  enterDemo: () => void
   logout: () => Promise<boolean>
   endRecovery: () => void
   save: <K extends Table>(table: K, row: Data[K][number]) => Promise<boolean>
@@ -127,15 +118,10 @@ export function useStore() {
 }
 
 export function Provider({ children }: { children: ReactNode }) {
-  const [demo, setDemo] = useState(
-    () => sessionStorage.getItem('progressflow.demo') === '1',
-  )
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(!client)
   const [recovery, setRecovery] = useState(false)
   const [remote, setRemote] = useState<{ owner: string; data: Data }>()
-  const [local, setLocal] = useState(() => read(DEMO, () => empty))
-  const localData = useRef(local)
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState({ text: '', key: 0 })
@@ -144,28 +130,21 @@ export function Provider({ children }: { children: ReactNode }) {
     [],
   )
   const owner = session?.user.id
-  const data = demo
-    ? local
-    : remote?.owner === owner && remote
-      ? remote.data
-      : empty
+  const data = remote?.owner === owner && remote ? remote.data : empty
   const refreshVersion = useRef(0)
   const initializedRoutineOwner = useRef<string>()
   const activeOwner = useRef(owner)
-  activeOwner.current = demo ? undefined : owner
+  activeOwner.current = owner
 
   useEffect(() => {
+    sessionStorage.removeItem('progressflow.demo')
     if (!client) return
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((event, value) => {
-      setSession(value)
+      setSession(value?.user.is_anonymous ? null : value)
       setReady(true)
-      if (event === 'PASSWORD_RECOVERY') {
-        setRecovery(true)
-        setDemo(false)
-        sessionStorage.removeItem('progressflow.demo')
-      }
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true)
       if (event === 'SIGNED_OUT') {
         setRemote(undefined)
         setRecovery(false)
@@ -173,9 +152,6 @@ export function Provider({ children }: { children: ReactNode }) {
     })
     return () => subscription.unsubscribe()
   }, [])
-  useEffect(() => {
-    write(DEMO, local)
-  }, [local])
   useEffect(() => {
     if (!notice.text) return
     const timeout = setTimeout(
@@ -185,7 +161,7 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timeout)
   }, [notice])
   const refresh = useCallback(async () => {
-    if (!client || !owner || demo) return
+    if (!client || !owner) return
     const db = client
     const version = ++refreshVersion.current
     try {
@@ -224,10 +200,10 @@ export function Provider({ children }: { children: ReactNode }) {
       if (version === refreshVersion.current && activeOwner.current === owner)
         setProblem(errorText(error))
     }
-  }, [owner, demo])
+  }, [owner])
 
   useEffect(() => {
-    if (!client || !owner || demo) return
+    if (!client || !owner) return
     const db = client
     let debounce: ReturnType<typeof setTimeout>
     let live = true
@@ -258,12 +234,9 @@ export function Provider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', resync)
       void db.removeChannel(channel)
     }
-  }, [owner, demo, refresh])
+  }, [owner, refresh])
   function update(fn: (previous: Data) => Data) {
-    if (demo) {
-      localData.current = fn(localData.current)
-      setLocal(localData.current)
-    } else if (owner && activeOwner.current === owner) {
+    if (owner && activeOwner.current === owner) {
       refreshVersion.current++
       setRemote((value) => {
         if (value?.owner !== owner) return value
@@ -275,36 +248,34 @@ export function Provider({ children }: { children: ReactNode }) {
   }
   async function save<K extends Table>(table: K, row: Data[K][number]) {
     try {
-      let saved = row
-      if (!demo) {
-        if (!client || !owner) throw new Error('Sign in to save changes.')
-        const query = client
+      if (!client || !owner) throw new Error('Sign in to save changes.')
+      const query = client
+        .from(table)
+        .upsert(
+          { ...row, user_id: owner },
+          table === 'habit_checks'
+            ? { onConflict: 'habit_id,day', ignoreDuplicates: true }
+            : {},
+        )
+      const { data, error } = await query.select().maybeSingle()
+      if (error) throw error
+      let saved: Data[K][number]
+      if (data) saved = data as Data[K][number]
+      else if (
+        table === 'habit_checks' &&
+        'habit_id' in row &&
+        'day' in row
+      ) {
+        const existing = await client
           .from(table)
-          .upsert(
-            { ...row, user_id: owner },
-            table === 'habit_checks'
-              ? { onConflict: 'habit_id,day', ignoreDuplicates: true }
-              : {},
-          )
-        const { data, error } = await query.select().maybeSingle()
-        if (error) throw error
-        if (data) saved = data as Data[K][number]
-        else if (
-          table === 'habit_checks' &&
-          'habit_id' in row &&
-          'day' in row
-        ) {
-          const existing = await client
-            .from(table)
-            .select('*')
-            .eq('user_id', owner)
-            .eq('habit_id', row.habit_id)
-            .eq('day', row.day)
-            .single()
-          if (existing.error) throw existing.error
-          saved = existing.data as Data[K][number]
-        } else throw new Error('The record could not be saved.')
-      }
+          .select('*')
+          .eq('user_id', owner)
+          .eq('habit_id', row.habit_id)
+          .eq('day', row.day)
+          .single()
+        if (existing.error) throw existing.error
+        saved = existing.data as Data[K][number]
+      } else throw new Error('The record could not be saved.')
       update((previous) => ({
         ...previous,
         [table]: [
@@ -331,20 +302,18 @@ export function Provider({ children }: { children: ReactNode }) {
   }
   async function addDailyRoutines(tasks: DailyRoutine[]) {
     try {
-      if (!demo) {
-        if (!client || !owner) throw new Error('Sign in to save changes.')
-        const { error, data: inserted } = await client
-          .from('daily_routines')
-          .upsert(
-            tasks.map((task) => ({ ...task, user_id: owner })),
-            { ignoreDuplicates: true },
-          )
-          .select()
-        if (error) throw error
-        if (inserted.length !== tasks.length) {
-          await refresh()
-          return true
-        }
+      if (!client || !owner) throw new Error('Sign in to save changes.')
+      const { error, data: inserted } = await client
+        .from('daily_routines')
+        .upsert(
+          tasks.map((task) => ({ ...task, user_id: owner })),
+          { ignoreDuplicates: true },
+        )
+        .select()
+      if (error) throw error
+      if (inserted.length !== tasks.length) {
+        await refresh()
+        return true
       }
       update((previous) => {
         const existing = new Set(previous.daily_routines.map((task) => task.id))
@@ -364,17 +333,15 @@ export function Provider({ children }: { children: ReactNode }) {
   }
   async function updateDailyRoutine(id: string, change: DailyRoutineChange) {
     try {
-      if (!demo) {
-        if (!client || !owner) throw new Error('Sign in to save changes.')
-        const { error } = await client
-          .from('daily_routines')
-          .update(change)
-          .eq('id', id)
-          .eq('user_id', owner)
-          .select('id')
-          .single()
-        if (error) throw error
-      }
+      if (!client || !owner) throw new Error('Sign in to save changes.')
+      const { error } = await client
+        .from('daily_routines')
+        .update(change)
+        .eq('id', id)
+        .eq('user_id', owner)
+        .select('id')
+        .single()
+      if (error) throw error
       update((previous) => ({
         ...previous,
         daily_routines: previous.daily_routines.map((task) =>
@@ -393,43 +360,23 @@ export function Provider({ children }: { children: ReactNode }) {
     change: DailyScheduleChange,
   ) {
     try {
-      if (!demo) {
-        if (!client || !owner) throw new Error('Sign in to save changes.')
-        const { data, error } = await client
-          .rpc('change_daily_schedule', {
-            routine_key: id,
-            task_title: title,
-            effective_on: change.from,
-            weekdays: change.days,
-          })
-          .single()
-        if (error) throw error
-        const updated = data as DailyRoutine
-        update((previous) => ({
-          ...previous,
-          daily_routines: previous.daily_routines.map((routine) =>
-            routine.id === id ? updated : routine,
-          ),
-        }))
-      } else {
-        update((previous) => ({
-          ...previous,
-          daily_routines: previous.daily_routines.map((routine) =>
-            routine.id === id
-              ? {
-                  ...routine,
-                  title,
-                  schedule_changes: [
-                    ...(routine.schedule_changes ?? []).filter(
-                      ({ from }) => from !== change.from,
-                    ),
-                    change,
-                  ].sort((a, b) => a.from.localeCompare(b.from)),
-                }
-              : routine,
-          ),
-        }))
-      }
+      if (!client || !owner) throw new Error('Sign in to save changes.')
+      const { data, error } = await client
+        .rpc('change_daily_schedule', {
+          routine_key: id,
+          task_title: title,
+          effective_on: change.from,
+          weekdays: change.days,
+        })
+        .single()
+      if (error) throw error
+      const updated = data as DailyRoutine
+      update((previous) => ({
+        ...previous,
+        daily_routines: previous.daily_routines.map((routine) =>
+          routine.id === id ? updated : routine,
+        ),
+      }))
       return true
     } catch (error) {
       notify(errorText(error))
@@ -440,30 +387,20 @@ export function Provider({ children }: { children: ReactNode }) {
     try {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || iso(dateOf(day)) !== day)
         throw new Error('Choose a valid date.')
-      let restDay: DailyRestDay | undefined
-      if (planned) {
-        const latest = demo ? localData.current : data
-        if (latest.daily_tasks.some((task) => task.day === day && task.done))
-          throw new Error('This date already has completed checklist tasks.')
-        restDay = latest.daily_rest_days.find((row) => row.day === day) ?? {
-          id: newId(),
-          day,
-        }
-      }
-      if (!demo) {
-        if (!client || !owner) throw new Error('Sign in to save changes.')
-        const { data: records, error } = await client.rpc(
-          'set_daily_rest_day',
-          {
-            rest_date: day,
-            planned,
-          },
-        )
-        if (error) throw error
-        restDay = records?.[0] as DailyRestDay | undefined
-        if (planned && !restDay)
-          throw new Error('The rest day could not be saved.')
-      }
+      if (planned && data.daily_tasks.some((task) => task.day === day && task.done))
+        throw new Error('This date already has completed checklist tasks.')
+      if (!client || !owner) throw new Error('Sign in to save changes.')
+      const { data: records, error } = await client.rpc(
+        'set_daily_rest_day',
+        {
+          rest_date: day,
+          planned,
+        },
+      )
+      if (error) throw error
+      const restDay = records?.[0] as DailyRestDay | undefined
+      if (planned && !restDay)
+        throw new Error('The rest day could not be saved.')
       update((previous) => ({
         ...previous,
         daily_rest_days: [
@@ -479,19 +416,10 @@ export function Provider({ children }: { children: ReactNode }) {
   }
   async function restoreWorkspace(backup: Data) {
     try {
-      const plan = planWorkspaceRestore(demo ? localData.current : data, backup)
-      if (!plan.count) return 0
-      if (demo) {
-        if (!write(DEMO, plan.combined))
-          throw new Error(
-            'The backup could not be saved to this browser. Check available storage.',
-          )
-        localData.current = plan.combined
-        setLocal(plan.combined)
-        return plan.count
-      }
       if (!client || !owner)
         throw new Error('Sign in to restore your workspace.')
+      const plan = planWorkspaceRestore(data, backup)
+      if (!plan.count) return 0
       const { data: restored, error } = await client.rpc(
         'restore_progressflow_workspace',
         {
@@ -507,8 +435,7 @@ export function Provider({ children }: { children: ReactNode }) {
     }
   }
   async function setDailyTaskDone(task: DailyTask, done: boolean) {
-    const latest = demo ? localData.current : data
-    if (isRestDay(latest, task.day)) {
+    if (isRestDay(data, task.day)) {
       notify('This date is a rest day.')
       return false
     }
@@ -516,27 +443,16 @@ export function Provider({ children }: { children: ReactNode }) {
     if (!routineId) return save('daily_tasks', { ...task, done })
 
     try {
-      if (
-        demo &&
-        !latest.daily_routines.some(
-          (routine) =>
-            routine.id === routineId && routineIsScheduled(routine, task.day),
-        )
-      )
-        throw new Error('This task is not scheduled for that date.')
-      let recorded: DailyTask = { ...task, id: newId(), done }
-      if (!demo) {
-        if (!client || !owner) throw new Error('Sign in to save changes.')
-        const { data, error } = await client
-          .rpc('record_daily_routine_check', {
-            routine_key: routineId,
-            check_day: task.day,
-            checked: done,
-          })
-          .single()
-        if (error) throw error
-        recorded = data as DailyTask
-      }
+      if (!client || !owner) throw new Error('Sign in to save changes.')
+      const { data, error } = await client
+        .rpc('record_daily_routine_check', {
+          routine_key: routineId,
+          check_day: task.day,
+          checked: done,
+        })
+        .single()
+      if (error) throw error
+      const recorded = data as DailyTask
       update((previous) => ({
         ...previous,
         daily_tasks: [
@@ -554,15 +470,13 @@ export function Provider({ children }: { children: ReactNode }) {
   }
   async function remove(table: Table, id: string) {
     try {
-      if (!demo) {
-        if (!client || !owner) throw new Error('Sign in to save changes.')
-        const { error } = await client
-          .from(table)
-          .delete()
-          .eq('id', id)
-          .eq('user_id', owner)
-        if (error) throw error
-      }
+      if (!client || !owner) throw new Error('Sign in to save changes.')
+      const { error } = await client
+        .from(table)
+        .delete()
+        .eq('id', id)
+        .eq('user_id', owner)
+      if (error) throw error
       update((previous) => {
         const next = {
           ...previous,
@@ -587,7 +501,7 @@ export function Provider({ children }: { children: ReactNode }) {
     }
   }
   async function logout() {
-    if (!demo && client) {
+    if (client) {
       const { error } = await client.auth.signOut()
       if (error) {
         notify(error.message)
@@ -595,19 +509,11 @@ export function Provider({ children }: { children: ReactNode }) {
       }
       if (owner) localStorage.removeItem(CACHE + owner)
     }
-    setDemo(false)
-    sessionStorage.removeItem('progressflow.demo')
     sessionStorage.removeItem(signupEmailKey)
     return true
   }
-  function enterDemo() {
-    setDemo(true)
-    sessionStorage.setItem('progressflow.demo', '1')
-  }
   function endRecovery() {
     setRecovery(false)
-    setDemo(false)
-    sessionStorage.removeItem('progressflow.demo')
   }
   async function changeStatus(task: Task, status: Status) {
     if (task.status === status) return true
@@ -625,20 +531,6 @@ export function Provider({ children }: { children: ReactNode }) {
     return ok
   }
   async function incrementGoal(goal: Goal) {
-    if (demo) {
-      update((previous) => ({
-        ...previous,
-        goals: previous.goals.map((item) =>
-          item.id === goal.id
-            ? { ...item, current: Math.min(item.target, item.current + 1) }
-            : item,
-        ),
-      }))
-      notify(
-        goal.current + 1 >= goal.target ? 'Goal achieved!' : 'Progress logged',
-      )
-      return true
-    }
     if (!client || !owner) return false
     const { data, error } = await client
       .rpc('log_goal_progress', { goal_id: goal.id })
@@ -663,14 +555,12 @@ export function Provider({ children }: { children: ReactNode }) {
     <Context.Provider
       value={{
         data,
-        demo,
         session,
         ready,
         loading,
         problem,
         recovery,
         refresh,
-        enterDemo,
         logout,
         endRecovery,
         save,

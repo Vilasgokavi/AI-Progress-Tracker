@@ -10,6 +10,7 @@ import { categories, id } from './model'
 import {
   client,
   errorText,
+  previousBrowserWorkspace,
   requireSignupEmailConfirmation,
   signupEmailKey,
   useStore,
@@ -27,7 +28,7 @@ import {
 type Mode = 'login' | 'register' | 'forgot' | 'recover'
 
 export function Account({ mode }: { mode: Mode }) {
-  const { session, demo, ready, recovery, endRecovery } = useStore()
+  const { session, ready, recovery, endRecovery } = useStore()
   const navigate = useNavigate()
   const { state } = useLocation()
   const workspace =
@@ -81,9 +82,6 @@ export function Account({ mode }: { mode: Mode }) {
     resolver: zodResolver(schema),
     defaultValues: { email: '', password: '', name: '', confirmation: '' },
   })
-  useEffect(() => {
-    if (accountMode && ready && session && demo && !recovery) endRecovery()
-  }, [accountMode, ready, session, demo, recovery, endRecovery])
   const title = {
     login: 'Log in to ProgressFlow',
     register: pendingEmail ? 'Verify your email' : 'Create your account',
@@ -95,7 +93,7 @@ export function Account({ mode }: { mode: Mode }) {
     document.title = title
     return () => { document.title = previous }
   }, [title])
-  if (ready && session && !demo && mode !== 'recover' && !recovery && !isSubmitting)
+  if (ready && session && mode !== 'recover' && !recovery && !isSubmitting)
     return <Navigate to={workspace} replace />
   const explain = {
     login: 'Open your synced ProgressFlow workspace.',
@@ -213,7 +211,6 @@ export function Account({ mode }: { mode: Mode }) {
         {!client ? (
           <div className="notice-box">
             <strong>Accounts are unavailable on this site.</strong>
-            <p>Open a local workspace to track progress on this device.</p>
           </div>
         ) : pendingEmail ? (
           <SignupCode
@@ -434,18 +431,20 @@ export function Settings({
   theme: string
   setTheme: (value: string) => void
 }) {
-  const { data, session, demo, save, remove, notify, logout } = useStore()
+  const { data, session, save, remove, notify, logout } = useStore()
+  const [previousWorkspace] = useState(previousBrowserWorkspace)
   const profile = data.profiles[0]
   const [display, setDisplay] = useState(name)
   const [category, setCategory] = useState('')
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
   async function updateProfile(next: { name: string; reminders: boolean }) {
+    if (!session) return
     setBusy(true)
     if (
       await save('profiles', {
         ...next,
-        id: profile?.id ?? session?.user.id ?? 'demo',
+        id: profile?.id ?? session.user.id,
       })
     )
       notify('Profile updated')
@@ -463,7 +462,7 @@ export function Settings({
             <span className="avatar">{initials(name)}</span>
             <div>
               <strong>{name}</strong>
-              <span>{demo ? 'Local workspace' : session?.user.email}</span>
+              <span>{session?.user.email}</span>
             </div>
           </div>
           <form
@@ -608,11 +607,11 @@ export function Settings({
             <div>
               <RestoreWorkspaceButton />
             </div>
-            {demo && client && (
+            {previousWorkspace && (
               <div>
-                <Link className="button button-secondary" to="/login">
-                  Log in to sync
-                </Link>
+                <Button icon={Download} onClick={() => exportWorkspace(previousWorkspace)}>
+                  Export previous browser workspace
+                </Button>
               </div>
             )}
             <div>
@@ -625,10 +624,10 @@ export function Settings({
                 icon={LogOut}
                 onClick={async () => {
                   if (await logout())
-                    navigate(demo ? '/' : '/login', { replace: true })
+                    navigate('/login', { replace: true })
                 }}
               >
-                {demo ? 'Close workspace' : 'Sign out'}
+                Sign out
               </Button>
             </div>
           </div>

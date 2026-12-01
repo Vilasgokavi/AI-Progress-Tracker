@@ -1,5 +1,5 @@
 const PREFIX = 'progressflow-app-'
-const CACHE = PREFIX + 'v1'
+const CACHE = PREFIX + 'v2'
 const ROOT = new URL('./', self.location.href).pathname
 const hashedAsset = (url) =>
   url.origin === self.location.origin &&

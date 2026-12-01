@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, Smartphone } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useStore } from './store'
 import { Logo, Panel } from './ui'
 
 const bundledApk = '/downloads/progressflow.apk'
@@ -26,7 +25,6 @@ function configuredDownload() {
 }
 
 export function DownloadApp() {
-  const { session, demo } = useStore()
   const [apk, setApk] = useState(configuredDownload)
   const [checking, setChecking] = useState(() => !configuredDownload())
   useEffect(() => {
@@ -64,7 +62,7 @@ export function DownloadApp() {
           <Smartphone size={21} aria-hidden="true" />
         </span>
         <h1>Download ProgressFlow</h1>
-        <p>Install the Android app or open ProgressFlow in your browser.</p>
+        <p>Install the Android app, then log in or create an account.</p>
         <div className="form-stack">
           {apk ? (
             <>
@@ -83,12 +81,6 @@ export function DownloadApp() {
                 : 'An Android release is not available on this site yet.'}
             </p>
           )}
-          <Link
-            to={session && !demo ? '/app' : '/demo'}
-            className="button button-secondary"
-          >
-            Use in browser
-          </Link>
         </div>
       </Panel>
     </main>

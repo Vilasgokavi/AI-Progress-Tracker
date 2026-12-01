@@ -356,33 +356,18 @@ small {
   padding-top: 24px;
   margin-top: auto;
 }
-.demo-note,
 .sidebar-profile {
   display: flex;
   align-items: center;
   gap: 9px;
   min-width: 0;
 }
-.demo-note {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 9px;
-  color: var(--muted);
-}
-.demo-note .tile-icon {
-  width: 31px;
-  height: 31px;
-  border-radius: 7px;
-}
-.demo-note > div,
 .sidebar-profile > span:nth-child(2) {
   display: grid;
   min-width: 0;
   gap: 3px;
   flex: 1;
 }
-.demo-note strong,
 .sidebar-profile strong {
   font-size: 0.83rem;
   color: var(--text);
@@ -390,7 +375,6 @@ small {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.demo-note div span,
 .sidebar-profile small {
   font-size: 0.75rem;
   color: var(--muted);

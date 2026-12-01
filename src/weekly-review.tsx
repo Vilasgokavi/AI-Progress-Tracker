@@ -12,7 +12,7 @@ type Review = {
 }
 
 export function WeeklyReview({ data, date }: { data: Data; date: string }) {
-  const { session, demo } = useStore()
+  const { session } = useStore()
   const input = weeklyReviewData(data, date)
   const payload = JSON.stringify(input.payload)
   const [review, setReview] = useState<
@@ -46,7 +46,7 @@ export function WeeklyReview({ data, date }: { data: Data; date: string }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(!demo && session
+          ...(session
             ? { Authorization: 'Bearer ' + session.access_token }
             : {}),
         },
