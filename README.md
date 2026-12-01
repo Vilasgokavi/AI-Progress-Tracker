@@ -33,6 +33,17 @@ In your Supabase project, go to **Authentication → Email Templates → Confirm
 
 Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supabase before opening signup to the public. The built-in sender only delivers to project team addresses. No additional Vercel API key is required.
 
+### Configure the password reset code email
+
+In your Supabase project, go to **Authentication → Emails → Reset password → Source**. Set the subject to **Your ProgressFlow password reset code** and paste this HTML into the message body.
+
+```html
+<p>Your ProgressFlow password reset code is <strong>{{ .Token }}</strong>.</p>
+<p>Return to ProgressFlow and enter this code to choose a new password.</p>
+```
+
+Keep the OTP length at six digits. Test by clicking **Forgot your password?** on the login page, requesting a code, entering it, and setting a new password. After saving, sign in with the new password.
+
 ## Publish on GitHub and Vercel
 
 1. Push this directory to a GitHub repository. The project uses the MIT license.

@@ -12,6 +12,7 @@ import {
   errorText,
   previousBrowserWorkspace,
   requireSignupEmailConfirmation,
+  resetEmailKey,
   signupEmailKey,
   useStore,
 } from './store'
@@ -26,23 +27,31 @@ import {
 } from './ui'
 
 type Mode = 'login' | 'register' | 'forgot' | 'recover'
+type CodePurpose = 'signup' | 'recovery'
+
+function sendResetCode(auth: NonNullable<typeof client>['auth'], email: string) {
+  return auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin + '/?recover=1',
+  })
+}
 
 export function Account({ mode }: { mode: Mode }) {
-  const { session, ready, recovery, endRecovery } = useStore()
+  const { session, ready, recovery, endRecovery, logout, notify } = useStore()
   const navigate = useNavigate()
   const { state } = useLocation()
   const workspace =
     typeof state?.returnTo === 'string' && /^\/app(?:[/?]|$)/.test(state.returnTo)
       ? state.returnTo
       : '/app'
-  const [message, setMessage] = useState(''),
-    [problem, setProblem] = useState('')
+  const [problem, setProblem] = useState('')
+  const [passwordSaved, setPasswordSaved] = useState(false)
   const [revealed, setRevealed] = useState(false)
   // Browsers can autofill saved credentials on a newly mounted form.
   const [emailFocused, setEmailFocused] = useState(false)
   const [passwordFocused, setPasswordFocused] = useState(false)
+  const emailKey = mode === 'register' ? signupEmailKey : mode === 'forgot' ? resetEmailKey : null
   const [pendingEmail, setPendingEmail] = useState(() =>
-    mode === 'register' ? sessionStorage.getItem(signupEmailKey) ?? '' : '',
+    emailKey ? sessionStorage.getItem(emailKey) ?? '' : '',
   )
   const accountMode = mode === 'login' || mode === 'register'
   const confirmPassword = mode === 'register' || mode === 'recover'
@@ -85,7 +94,7 @@ export function Account({ mode }: { mode: Mode }) {
   const title = {
     login: 'Log in to ProgressFlow',
     register: pendingEmail ? 'Verify your email' : 'Create your account',
-    forgot: 'Reset your password',
+    forgot: pendingEmail ? 'Enter your reset code' : 'Reset your password',
     recover: 'Choose a new password',
   }[mode]
   useEffect(() => {
@@ -98,7 +107,7 @@ export function Account({ mode }: { mode: Mode }) {
   const explain = {
     login: 'Open your synced ProgressFlow workspace.',
     register: 'We’ll email you a code to confirm your new account.',
-    forgot: 'We’ll send a reset link to your email.',
+    forgot: 'Enter your email to request a password reset code.',
     recover: 'Use at least eight characters for your new password.',
   }[mode]
 
@@ -106,6 +115,12 @@ export function Account({ mode }: { mode: Mode }) {
     sessionStorage.removeItem(signupEmailKey)
     endRecovery()
     navigate(workspace, { replace: true })
+  }
+
+  function showCode(email: string) {
+    if (!emailKey) return
+    sessionStorage.setItem(emailKey, email)
+    setPendingEmail(email)
   }
 
   function unlockCredential(event: SyntheticEvent<HTMLInputElement>) {
@@ -120,7 +135,6 @@ export function Account({ mode }: { mode: Mode }) {
   async function submit(form: z.infer<typeof schema>) {
     if (!client) return
     setProblem('')
-    setMessage('')
     try {
       const origin = window.location.origin
       if (mode === 'login') {
@@ -135,6 +149,7 @@ export function Account({ mode }: { mode: Mode }) {
         }
         if (error) throw error
         sessionStorage.removeItem(signupEmailKey)
+        sessionStorage.removeItem(resetEmailKey)
         endRecovery()
         navigate(workspace, { replace: true })
       } else if (mode === 'register') {
@@ -149,25 +164,23 @@ export function Account({ mode }: { mode: Mode }) {
           await client.auth.signOut({ scope: 'local' })
           throw new Error('Signup needs email verification enabled. Contact the site owner.')
         }
-        sessionStorage.setItem(signupEmailKey, form.email)
-        setPendingEmail(form.email)
+        showCode(form.email)
       } else if (mode === 'forgot') {
-        const { error } = await client.auth.resetPasswordForEmail(form.email, {
-          redirectTo: origin + '/?recover=1',
-        })
+        const { error } = await sendResetCode(client.auth, form.email)
         if (error) throw error
-        setMessage(
-          'If an account exists for that email, a reset link will arrive shortly.',
-        )
+        showCode(form.email)
       } else {
-        if (!session)
-          throw new Error('Open a valid recovery link from your email.')
-        const { error } = await client.auth.updateUser({
-          password: form.password,
-        })
-        if (error) throw error
-        endRecovery()
-        navigate('/app', { replace: true })
+        if (!session || !recovery)
+          throw new Error('Verify your reset code before changing your password.')
+        if (!passwordSaved) {
+          const { error } = await client.auth.updateUser({ password: form.password })
+          if (error) throw error
+          setPasswordSaved(true)
+        }
+        if (!(await logout('local')))
+          throw new Error('Your password was saved. Select Log in again to finish.')
+        notify('Password updated. Log in with your new password.')
+        navigate('/login', { replace: true })
       }
     } catch (error) {
       setProblem(errorText(error))
@@ -185,7 +198,10 @@ export function Account({ mode }: { mode: Mode }) {
         <h1>{title}</h1>
         {pendingEmail ? (
           <p>
-            Enter the six-digit code from the email sent to <strong>{pendingEmail}</strong>.
+            {mode === 'forgot'
+              ? 'If there’s an account for this email, look for a six-digit code sent to '
+              : 'Enter the six-digit code from the email sent to '}
+            <strong>{pendingEmail}</strong>.
           </p>
         ) : (
           <p>{explain}</p>
@@ -213,23 +229,26 @@ export function Account({ mode }: { mode: Mode }) {
             <strong>Accounts are unavailable on this site.</strong>
           </div>
         ) : pendingEmail ? (
-          <SignupCode
+          <EmailCode
             email={pendingEmail}
-            onVerified={finishSignup}
+            purpose={mode === 'forgot' ? 'recovery' : 'signup'}
+            onVerified={mode === 'forgot' ? undefined : finishSignup}
             onBack={() => {
-              sessionStorage.removeItem(signupEmailKey)
+              if (emailKey) sessionStorage.removeItem(emailKey)
               setPendingEmail('')
               setRevealed(false)
             }}
           />
-        ) : ready && mode === 'recover' && !session ? (
+        ) : mode === 'recover' && (!ready || !session || !recovery) ? (
           <div className="notice-box">
-            <strong>This reset link has expired or is invalid.</strong>
-            <p>
-              <Link className="text-link" to="/forgot">
-                Request a new reset link
-              </Link>
-            </p>
+            {ready ? (
+              <>
+                <strong>This reset request has expired or is invalid.</strong>
+                <p><Link className="text-link" to="/forgot">Request a new reset code</Link></p>
+              </>
+            ) : (
+              <p role="status">Checking your password reset request…</p>
+            )}
           </div>
         ) : (
           <form
@@ -255,7 +274,7 @@ export function Account({ mode }: { mode: Mode }) {
                 />
               </Field>
             )}
-            {needsPassword && (
+            {needsPassword && !passwordSaved && (
               <Field
                 label={mode === 'recover' ? 'New password' : 'Password'}
                 error={errors.password?.message}
@@ -272,7 +291,7 @@ export function Account({ mode }: { mode: Mode }) {
                 />
               </Field>
             )}
-            {confirmPassword && (
+            {confirmPassword && !passwordSaved && (
               <Field
                 label="Confirm password"
                 error={errors.confirmation?.message}
@@ -284,7 +303,7 @@ export function Account({ mode }: { mode: Mode }) {
                 />
               </Field>
             )}
-            {needsPassword && (
+            {needsPassword && !passwordSaved && (
               <button
                 className="text-link auth-reveal"
                 type="button"
@@ -303,9 +322,9 @@ export function Account({ mode }: { mode: Mode }) {
                 {problem}
               </p>
             )}
-            {message && (
+            {passwordSaved && (
               <p role="status" className="notice-box">
-                {message}
+                Password saved.
               </p>
             )}
             <Button
@@ -318,13 +337,13 @@ export function Account({ mode }: { mode: Mode }) {
                 : {
                     login: 'Log in',
                     register: 'Send verification code',
-                    forgot: 'Send reset link',
-                    recover: 'Update password',
+                    forgot: 'Send reset code',
+                    recover: passwordSaved ? 'Log in again' : 'Update password',
                   }[mode]}
             </Button>
           </form>
         )}
-        {!accountMode && (
+        {!accountMode && !(mode === 'recover' && recovery) && (
           <div className="auth-actions">
             <Link to="/login" state={state}>Back to login</Link>
           </div>
@@ -334,9 +353,10 @@ export function Account({ mode }: { mode: Mode }) {
   )
 }
 
-function SignupCode({ email, onVerified, onBack }: {
+function EmailCode({ email, purpose, onVerified, onBack }: {
   email: string
-  onVerified: () => void
+  purpose: CodePurpose
+  onVerified?: () => void
   onBack: () => void
 }) {
   const [code, setCode] = useState('')
@@ -358,13 +378,13 @@ function SignupCode({ email, onVerified, onBack }: {
       const { data, error } = await client.auth.verifyOtp({
         email,
         token: code,
-        type: 'email',
+        type: purpose === 'recovery' ? 'recovery' : 'email',
       })
       if (error?.code === 'otp_expired')
         throw new Error('That code is invalid or expired. Check it or request a new one.')
       if (error) throw error
       if (!data.session) throw new Error('The code could not be verified. Please try again.')
-      onVerified()
+      onVerified?.()
     } catch (error) {
       setProblem(errorText(error))
     } finally {
@@ -378,11 +398,13 @@ function SignupCode({ email, onVerified, onBack }: {
     setProblem('')
     setMessage('')
     try {
-      const { error } = await client.auth.resend({
-        email,
-        type: 'signup',
-        options: { emailRedirectTo: window.location.origin + '/login' },
-      })
+      const { error } = purpose === 'recovery'
+        ? await sendResetCode(client.auth, email)
+        : await client.auth.resend({
+            email,
+            type: 'signup',
+            options: { emailRedirectTo: window.location.origin + '/login' },
+          })
       if (error) throw error
       setCode('')
       setMessage('A new code was requested. Check your inbox and spam folder.')
@@ -408,7 +430,7 @@ function SignupCode({ email, onVerified, onBack }: {
       {problem && <p className="error" role="alert">{problem}</p>}
       {message && <p className="notice-box" role="status">{message}</p>}
       <Button variant="primary" type="submit" disabled={Boolean(busy)}>
-        {busy === 'verify' ? 'Verifying…' : 'Verify email'}
+        {busy === 'verify' ? 'Verifying…' : purpose === 'recovery' ? 'Verify reset code' : 'Verify email'}
       </Button>
       <div className="auth-code-actions">
         <button type="button" className="text-link" disabled={Boolean(busy)} onClick={resend}>

@@ -48,6 +48,19 @@ export async function requireSignupEmailConfirmation() {
 const LEGACY_WORKSPACE = 'progressflow.demo.v1'
 const CACHE = 'progressflow.account.v1.'
 export const signupEmailKey = 'progressflow.pending-signup-email'
+export const resetEmailKey = 'progressflow.pending-reset-email'
+const recoveryKey = 'progressflow.password-recovery-session'
+
+function recoverySessionId(session: Session) {
+  try {
+    // The session ID stays the same when Supabase refreshes the access token.
+    const payload = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(payload))
+    return typeof claims.session_id === 'string' ? claims.session_id : null
+  } catch {
+    return null
+  }
+}
 type DailyRoutineChange = Partial<Pick<DailyRoutine, 'title' | 'ends_on'>>
 export const errorText = (error: unknown) =>
   typeof error === 'object' && error && 'message' in error
@@ -89,7 +102,7 @@ type Store = {
   problem: string
   recovery: boolean
   refresh: () => Promise<void>
-  logout: () => Promise<boolean>
+  logout: (scope?: 'local' | 'global') => Promise<boolean>
   endRecovery: () => void
   save: <K extends Table>(table: K, row: Data[K][number]) => Promise<boolean>
   addDailyRoutines: (tasks: DailyRoutine[]) => Promise<boolean>
@@ -129,7 +142,7 @@ export function Provider({ children }: { children: ReactNode }) {
     (text: string) => setNotice((value) => ({ text, key: value.key + 1 })),
     [],
   )
-  const owner = session?.user.id
+  const owner = recovery ? undefined : session?.user.id
   const data = remote?.owner === owner && remote ? remote.data : empty
   const refreshVersion = useRef(0)
   const initializedRoutineOwner = useRef<string>()
@@ -142,12 +155,23 @@ export function Provider({ children }: { children: ReactNode }) {
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((event, value) => {
-      setSession(value?.user.is_anonymous ? null : value)
+      const next = value?.user.is_anonymous ? null : value
+      setSession(next)
       setReady(true)
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true)
+      if (next) {
+        const id = recoverySessionId(next)
+        if (event === 'PASSWORD_RECOVERY') {
+          if (id) localStorage.setItem(recoveryKey, id)
+          sessionStorage.removeItem(resetEmailKey)
+          setRecovery(true)
+        } else if (id) {
+          setRecovery(localStorage.getItem(recoveryKey) === id)
+        }
+      }
       if (event === 'SIGNED_OUT') {
         setRemote(undefined)
         setRecovery(false)
+        localStorage.removeItem(recoveryKey)
       }
     })
     return () => subscription.unsubscribe()
@@ -500,20 +524,22 @@ export function Provider({ children }: { children: ReactNode }) {
       return false
     }
   }
-  async function logout() {
+  async function logout(scope: 'local' | 'global' = 'global') {
     if (client) {
-      const { error } = await client.auth.signOut()
-      if (error) {
+      const { error } = await client.auth.signOut({ scope })
+      if (error && (scope === 'global' || (await client.auth.getSession()).data.session)) {
         notify(error.message)
         return false
       }
-      if (owner) localStorage.removeItem(CACHE + owner)
+      if (session) localStorage.removeItem(CACHE + session.user.id)
     }
     sessionStorage.removeItem(signupEmailKey)
+    sessionStorage.removeItem(resetEmailKey)
     return true
   }
   function endRecovery() {
     setRecovery(false)
+    localStorage.removeItem(recoveryKey)
   }
   async function changeStatus(task: Task, status: Status) {
     if (task.status === status) return true
