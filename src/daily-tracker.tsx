@@ -127,14 +127,14 @@ export function DailyEfficiencyCards({
         label="Weekly efficiency"
         period={rangeLabel(stats.weekly.start, stats.weekly.end)}
         summary={stats.weekly}
-        color="var(--warm)"
+        color="var(--cyan)"
         visual={visuals?.weekly}
       />
       <TrackerMetric
         label="Monthly efficiency"
         period={rangeLabel(stats.monthly.start, stats.monthly.end)}
         summary={stats.monthly}
-        color="var(--moss)"
+        color="var(--violet)"
         visual={visuals?.monthly}
       />
     </div>

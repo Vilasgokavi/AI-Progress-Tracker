@@ -149,6 +149,7 @@
     background: var(--accent);
     color: var(--primary);
     font-weight: 800;
+    box-shadow: inset 0 2px var(--primary);
   }
 
   .phone-nav > :is(a, button):focus-visible {
@@ -233,7 +234,7 @@
     :is(.tracker-checklist-row, .task-name, .compact-row, .child-row)
     > .check-button.checked::before {
     background: var(--action);
-    border-color: var(--action);
+    border-color: var(--action-edge);
   }
 
   :is(.app-shell, .modal)

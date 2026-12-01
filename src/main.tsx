@@ -131,10 +131,11 @@ function App() {
     () => localStorage.getItem('progressflow.theme') ?? 'light',
   )
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark')
+    const root = document.documentElement
+    root.classList.toggle('dark', theme === 'dark')
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#152019' : '#f4f5ef')
+      ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim())
     localStorage.setItem('progressflow.theme', theme)
   }, [theme])
   if (recovery || new URLSearchParams(search).get('recover') === '1')

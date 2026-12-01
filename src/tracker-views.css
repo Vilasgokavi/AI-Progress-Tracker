@@ -188,7 +188,7 @@
 
 .report-bar-fill {
   width: min(64%, 42px);
-  background: var(--primary);
+  background: linear-gradient(0deg, var(--primary) 15%, var(--cyan));
   border-radius: 5px 5px 0 0;
   opacity: 0.7;
 }

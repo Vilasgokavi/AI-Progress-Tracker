@@ -128,7 +128,7 @@ export function TrendChart({
               type="monotone"
               dataKey="habits"
               name="Habits checked"
-              stroke="var(--warm)"
+              stroke="var(--cyan)"
               strokeWidth={2}
               strokeDasharray="5 5"
               fill="transparent"
