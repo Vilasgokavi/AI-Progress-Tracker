@@ -42,7 +42,7 @@ Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supa
 
 ## Build and publish an Android APK
 
-The Android app opens the deployed workspace in the phone’s browser through a Custom Tab. It can use the same account and the browser’s downloads and file picker. APKs support Android 6.0 and later.
+The Android app opens the hosted workspace in its own window. Sign in to the same account to sync your progress. Workspace exports and backup restores use Android’s document picker. APKs support Android 6.0 and later.
 
 ### Release through GitHub
 

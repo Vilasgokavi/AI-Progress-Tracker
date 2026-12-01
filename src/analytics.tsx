@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ChevronDown, Download, Printer } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { printWorkspace, saveInAndroidWorkspace } from './android-workspace'
 import {
   analyticsRows,
   weekYear,
@@ -24,6 +25,7 @@ const csvCell = (value: unknown) => {
   return '"' + text.replaceAll('"', '""') + '"'
 }
 function download(name: string, text: string, type: string) {
+  if (saveInAndroidWorkspace(name, text)) return
   const url = URL.createObjectURL(new Blob([text], { type }))
   const link = document.createElement('a')
   link.href = url
@@ -376,7 +378,7 @@ export function Analytics() {
               <Button icon={Download} onClick={exportCsv}>
                 Export CSV
               </Button>
-              <Button icon={Printer} onClick={() => window.print()}>
+              <Button icon={Printer} onClick={printWorkspace}>
                 Export PDF
               </Button>
             </div>

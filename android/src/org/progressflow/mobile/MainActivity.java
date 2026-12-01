@@ -3,94 +3,289 @@ package org.progressflow.mobile;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.print.PrintManager;
 import android.text.InputType;
+import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final int forest = Color.rgb(45, 89, 65);
-    private static final int paper = Color.rgb(244, 245, 239);
-    private EditText address;
+    private static final int PAPER = Color.rgb(244, 245, 239);
+    private static final int SELECT_FILE = 1;
+    private static final int SAVE_FILE = 2;
+    private static final int MAX_EXPORT_LENGTH = 10 * 1024 * 1024;
+    private WebView workspace;
+    private Uri workspaceOrigin;
+    private WebMessagePort filePort;
+    private ValueCallback<Uri[]> filePicker;
+    private String pendingExport;
 
     @Override
-    public void onCreate(Bundle previousState) {
-        super.onCreate(previousState);
-        ScrollView viewport = new ScrollView(this);
-        viewport.setBackgroundColor(paper);
-        viewport.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets;
-        });
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        String configured = BuildSettings.WEB_URL;
+        String site = httpsOrigin(configured.isEmpty()
+                ? getPreferences(MODE_PRIVATE).getString("site", "") : configured);
+        if (site == null) showAddressForm();
+        else openWorkspace(site, state);
+    }
+
+    private void showAddressForm() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(24), dp(40), dp(24), dp(24));
-        viewport.addView(panel);
-
+        panel.setPadding(dp(24), dp(24), dp(24), dp(24));
         TextView title = new TextView(this);
-        title.setText("ProgressFlow");
-        title.setTextSize(32);
-        title.setTextColor(forest);
+        title.setText("Open your ProgressFlow workspace");
+        title.setTextSize(24);
         panel.addView(title);
-
-        TextView description = new TextView(this);
-        description.setText("Open your hosted workspace. Log in there to sync your progress.");
-        description.setTextSize(16);
-        LinearLayout.LayoutParams space = row();
-        space.setMargins(0, dp(10), 0, dp(16));
-        panel.addView(description, space);
-
-        address = new EditText(this);
-        address.setId(1);
-        address.setSingleLine(true);
+        EditText address = new EditText(this);
+        address.setSingleLine();
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setHint("https://your-progressflow.vercel.app");
         address.setContentDescription("ProgressFlow site address");
-        panel.addView(address, row());
-
-        Button launch = new Button(this);
-        launch.setAllCaps(false);
-        launch.setText("Open ProgressFlow");
-        launch.setMinHeight(dp(48));
-        launch.setOnClickListener(view -> openAddress());
-        panel.addView(launch, row());
-        setContentView(viewport);
-        viewport.requestApplyInsets();
-
-        String site = getPreferences(MODE_PRIVATE).getString("site", BuildSettings.WEB_URL);
-        address.setText(site);
-        if (previousState == null && site != null && !site.isEmpty()) openAddress();
+        panel.addView(address);
+        Button open = new Button(this);
+        open.setText("Open workspace");
+        open.setOnClickListener(view -> {
+            String site = httpsOrigin(address.getText().toString());
+            if (site == null) {
+                address.setError("Enter the HTTPS address of your ProgressFlow site.");
+                return;
+            }
+            getPreferences(MODE_PRIVATE).edit().putString("site", site).apply();
+            openWorkspace(site, null);
+        });
+        panel.addView(open);
+        show(panel);
     }
 
-    private void openAddress() {
-        String site = httpsOrigin(address.getText().toString());
-        if (site == null) {
-            address.setError("Enter the HTTPS address of your ProgressFlow site.");
-            return;
+    private void openWorkspace(String site, Bundle state) {
+        workspaceOrigin = Uri.parse(site);
+        workspace = new WebView(this);
+        workspace.setBackgroundColor(PAPER);
+        WebSettings settings = workspace.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSupportMultipleWindows(false);
+        workspace.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (isWorkspace(request.getUrl())) return false;
+                if (request.isForMainFrame() && request.hasGesture()) openExternal(request.getUrl());
+                return true;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                Uri location = Uri.parse(url);
+                if (isWorkspace(location)) return false;
+                openExternal(location);
+                return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap icon) {
+                closeFilePort();
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (isWorkspace(Uri.parse(url))) connectFilePort(view);
+            }
+        });
+        workspace.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                    FileChooserParams parameters) {
+                if (view.getUrl() == null || !isWorkspace(Uri.parse(view.getUrl()))) return false;
+                if (filePicker != null) filePicker.onReceiveValue(null);
+                filePicker = callback;
+                Intent select = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                select.addCategory(Intent.CATEGORY_OPENABLE);
+                select.setType("*/*");
+                select.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/json", "text/plain"});
+                try {
+                    startActivityForResult(select, SELECT_FILE);
+                } catch (ActivityNotFoundException error) {
+                    filePicker = null;
+                    callback.onReceiveValue(null);
+                    message("A file picker is unavailable on this device.");
+                }
+                return true;
+            }
+        });
+        workspace.setDownloadListener((url, agent, disposition, mime, size) -> openExternal(Uri.parse(url)));
+        show(workspace);
+        Bundle webState = state == null ? null : state.getBundle("workspace");
+        if (webState == null || workspace.restoreState(webState) == null) workspace.loadUrl(site);
+    }
+
+    private void show(View view) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(PAPER);
+        frame.setOnApplyWindowInsetsListener((layout, insets) -> {
+            layout.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        frame.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(frame);
+        frame.requestApplyInsets();
+    }
+
+    private void connectFilePort(WebView view) {
+        closeFilePort();
+        WebMessagePort[] channel = view.createWebMessageChannel();
+        filePort = channel[0];
+        filePort.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override
+            public void onMessage(WebMessagePort port, WebMessage message) {
+                if (port == filePort && view.getUrl() != null && isWorkspace(Uri.parse(view.getUrl())))
+                    handleDocumentAction(message.getData());
+            }
+        });
+        view.postWebMessage(new WebMessage("progressflow:android", new WebMessagePort[] {channel[1]}),
+                workspaceOrigin);
+    }
+
+    private void closeFilePort() {
+        if (filePort != null) {
+            filePort.close();
+            filePort = null;
         }
-        Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(site));
-        Bundle customTab = new Bundle();
-        // Android browsers that support Custom Tabs use this session extra.
-        customTab.putBinder("android.support.customtabs.extra.SESSION", null);
-        customTab.putInt("android.support.customtabs.extra.TOOLBAR_COLOR", forest);
-        browser.putExtras(customTab);
+    }
+
+    private void handleDocumentAction(String raw) {
+        if (raw == null || raw.length() > 2 * MAX_EXPORT_LENGTH) return;
         try {
-            startActivity(browser);
-            getPreferences(MODE_PRIVATE).edit().putString("site", site).apply();
-            address.setText(site);
-        } catch (ActivityNotFoundException problem) {
-            address.setError("Install an Android browser to open your workspace.");
+            JSONObject action = new JSONObject(raw);
+            if ("print".equals(action.optString("action"))) {
+                PrintManager printer = (PrintManager) getSystemService(PRINT_SERVICE);
+                if (printer != null) printer.print("ProgressFlow", workspace.createPrintDocumentAdapter("ProgressFlow"), null);
+                return;
+            }
+            if (!"save".equals(action.optString("action")) || pendingExport != null) return;
+            String title = action.getString("name");
+            String contents = action.getString("text");
+            if (!title.matches("progressflow-[a-z0-9-]+\\.(json|csv)")) return;
+            if (contents.length() > MAX_EXPORT_LENGTH) {
+                message("This export is too large to save in the app.");
+                return;
+            }
+            Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            save.addCategory(Intent.CATEGORY_OPENABLE);
+            save.setType(title.endsWith(".json") ? "application/json" : "text/csv");
+            save.putExtra(Intent.EXTRA_TITLE, title);
+            pendingExport = contents;
+            try {
+                startActivityForResult(save, SAVE_FILE);
+            } catch (ActivityNotFoundException error) {
+                pendingExport = null;
+                message("A file picker is unavailable on this device.");
+            }
+        } catch (JSONException ignored) {}
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri file = result == RESULT_OK && data != null ? data.getData() : null;
+        boolean selected = file != null && "content".equals(file.getScheme());
+        if (request == SELECT_FILE && filePicker != null) {
+            ValueCallback<Uri[]> callback = filePicker;
+            filePicker = null;
+            callback.onReceiveValue(selected ? new Uri[] {file} : null);
         }
+        if (request == SAVE_FILE) {
+            String text = pendingExport;
+            pendingExport = null;
+            if (selected && text != null) new Thread(() -> saveDocument(file, text)).start();
+        }
+    }
+
+    private void saveDocument(Uri file, String text) {
+        try (OutputStream stream = getContentResolver().openOutputStream(file)) {
+            if (stream == null) throw new IOException("Missing output stream");
+            stream.write(text.getBytes(StandardCharsets.UTF_8));
+            runOnUiThread(() -> message("File saved."));
+        } catch (IOException | SecurityException error) {
+            runOnUiThread(() -> message("Could not save the file."));
+        }
+    }
+
+    private boolean isWorkspace(Uri target) {
+        return "https".equalsIgnoreCase(target.getScheme()) && target.getUserInfo() == null
+                && workspaceOrigin.getHost().equalsIgnoreCase(target.getHost())
+                && httpsPort(workspaceOrigin) == httpsPort(target);
+    }
+
+    private static int httpsPort(Uri site) {
+        return site.getPort() == -1 ? 443 : site.getPort();
+    }
+
+    private void openExternal(Uri target) {
+        if (!"https".equalsIgnoreCase(target.getScheme()) || target.getHost() == null
+                || target.getUserInfo() != null) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, target));
+        } catch (ActivityNotFoundException error) {
+            message("No browser is available to open this link.");
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (workspace != null && workspace.canGoBack()) workspace.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (workspace != null) {
+            Bundle history = new Bundle();
+            workspace.saveState(history);
+            state.putBundle("workspace", history);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        closeFilePort();
+        if (filePicker != null) filePicker.onReceiveValue(null);
+        if (workspace != null) {
+            if (workspace.getParent() instanceof ViewGroup)
+                ((ViewGroup) workspace.getParent()).removeView(workspace);
+            workspace.destroy();
+        }
+        super.onDestroy();
     }
 
     static String httpsOrigin(String value) {
@@ -100,15 +295,14 @@ public final class MainActivity extends Activity {
                     site.getUserInfo() != null || site.getFragment() != null || site.getQuery() != null ||
                     (site.getPath() != null && !site.getPath().isEmpty() && !"/".equals(site.getPath()))) return null;
             return new URI("https", null, site.getHost().toLowerCase(Locale.ROOT),
-                    site.getPort(), "/", null, null).toASCIIString();
+                    site.getPort(), null, null, null).toASCIIString();
         } catch (URISyntaxException problem) {
             return null;
         }
     }
 
-    private LinearLayout.LayoutParams row() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+    private void message(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
     }
 
     private int dp(int size) {
