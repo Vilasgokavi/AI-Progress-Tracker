@@ -168,6 +168,8 @@ try {
     'env:ANDROID_STORE_PASSWORD',
     '--key-pass',
     'env:ANDROID_KEY_PASSWORD',
+    '--v4-signing-enabled',
+    'false',
     '--out',
     output,
     aligned,

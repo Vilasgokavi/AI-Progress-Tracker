@@ -68,15 +68,13 @@ export function DownloadApp() {
         <div className="form-stack">
           {apk ? (
             <>
-              <a href={apk} className="button button-primary" download>
+              <a href={apk} className="button button-primary" download="progressflow.apk">
                 <Download size={17} aria-hidden="true" /> Download Android APK
               </a>
               <p className="muted">
                 For Android 6.0 and later. Open the APK from your downloads to
-                install it. On first launch, the app may ask for this site’s
-                address.
+                install ProgressFlow.
               </p>
-              <code className="download-address">{location.origin}</code>
             </>
           ) : (
             <p className="notice-box" role="status">

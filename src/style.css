@@ -2124,12 +2124,6 @@ legend {
 .download-card > .tile-icon {
   margin-bottom: 10px;
 }
-.download-address {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--soft);
-  overflow-wrap: anywhere;
-}
 @media (max-width: 420px) {
   .landing-nav {
     flex-wrap: wrap;

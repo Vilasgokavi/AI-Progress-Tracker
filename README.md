@@ -59,7 +59,7 @@ Install JDK 17 or later and the Android SDK with platform 35 and build-tools 35.
 npm run build:android -- .android-build/progressflow.apk
 ```
 
-For a same-site download, place the signed release APK at `public/downloads/progressflow.apk` before building the site. Keep preview and release signing keys separate.
+ProgressFlow's Vercel deployment serves its signed APK directly from `public/downloads/progressflow.apk`. To update the bundled download, rebuild with the same signing key and a higher `APK_VERSION_CODE`, replace that file, and deploy. Keep preview and release signing keys separate.
 
 ## AI weekly review
 
