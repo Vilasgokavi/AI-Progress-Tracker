@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { exportWorkspace } from './analytics'
+import { AndroidNotificationsPreference } from './android-notifications'
 import { RestoreWorkspaceButton } from './backup-restore'
 import { categories, id } from './model'
 import {
@@ -521,6 +522,7 @@ export function Settings({
           title="Preferences"
           subtitle="Choose how your workspace looks and behaves"
         >
+          <AndroidNotificationsPreference />
           <div className="settings-row">
             <Settings2 size={20} />
             <div>

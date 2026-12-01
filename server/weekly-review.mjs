@@ -1,5 +1,5 @@
-const geminiEndpoint =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent'
+import { geminiEndpoint } from './gemini.mjs'
+
 const unavailable = 'Gemini is temporarily unavailable. Try again in a moment.'
 
 function json(value, status = 200, headers) {

@@ -16,6 +16,7 @@ import {
   useLocation,
 } from 'react-router-dom'
 import { Account } from './account'
+import { AndroidNotificationsSync } from './android-notifications'
 import { DownloadApp, sourceUrl } from './download-app'
 import { client, Provider, useStore } from './store'
 import { Workspace } from './shell'
@@ -174,6 +175,7 @@ if (window.location.pathname === '/' && /^\/(?![/\\])/.test(legacyPath)) {
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
     <Provider>
+      <AndroidNotificationsSync />
       <App />
     </Provider>
   </BrowserRouter>,

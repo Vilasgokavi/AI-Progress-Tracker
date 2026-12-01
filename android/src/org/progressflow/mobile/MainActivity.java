@@ -1,13 +1,17 @@
 package org.progressflow.mobile;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintManager;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
@@ -38,6 +42,7 @@ public final class MainActivity extends Activity {
     private static final int PAPER = Color.rgb(244, 245, 239);
     private static final int SELECT_FILE = 1;
     private static final int SAVE_FILE = 2;
+    private static final int NOTIFICATION_PERMISSION = 3;
     private static final int MAX_EXPORT_LENGTH = 10 * 1024 * 1024;
     private WebView workspace;
     private Uri workspaceOrigin;
@@ -173,6 +178,7 @@ public final class MainActivity extends Activity {
         });
         view.postWebMessage(new WebMessage("progressflow:android", new WebMessagePort[] {channel[1]}),
                 workspaceOrigin);
+        sendNotificationStatus();
     }
 
     private void closeFilePort() {
@@ -186,12 +192,34 @@ public final class MainActivity extends Activity {
         if (raw == null || raw.length() > 2 * MAX_EXPORT_LENGTH) return;
         try {
             JSONObject action = new JSONObject(raw);
-            if ("print".equals(action.optString("action"))) {
+            String name = action.optString("action");
+            switch (name) {
+                case "notifications-toggle":
+                    boolean enabled = action.optBoolean("enabled");
+                    ProgressNotifications.setEnabled(this, enabled);
+                    if (enabled && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
+                            Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS},
+                                NOTIFICATION_PERMISSION);
+                    }
+                    sendNotificationStatus();
+                    return;
+                case "notification-settings":
+                    openNotificationSettings();
+                    return;
+                case "notifications-sync":
+                    ProgressNotifications.sync(this, action);
+                    return;
+                case "notifications-clear":
+                    ProgressNotifications.clear(this);
+                    return;
+            }
+            if ("print".equals(name)) {
                 PrintManager printer = (PrintManager) getSystemService(PRINT_SERVICE);
                 if (printer != null) printer.print("ProgressFlow", workspace.createPrintDocumentAdapter("ProgressFlow"), null);
                 return;
             }
-            if (!"save".equals(action.optString("action")) || pendingExport != null) return;
+            if (!"save".equals(name) || pendingExport != null) return;
             String title = action.getString("name");
             String contents = action.getString("text");
             if (!title.matches("progressflow-[a-z0-9-]+\\.(json|csv)")) return;
@@ -211,6 +239,46 @@ public final class MainActivity extends Activity {
                 message("A file picker is unavailable on this device.");
             }
         } catch (JSONException ignored) {}
+    }
+
+    private void sendNotificationStatus() {
+        if (filePort == null) return;
+        try {
+            JSONObject status = new JSONObject()
+                    .put("type", "notification-status")
+                    .put("enabled", ProgressNotifications.enabled(this))
+                    .put("allowed", ProgressNotifications.allowed(this));
+            filePort.postMessage(new WebMessage(status.toString()));
+        } catch (JSONException ignored) {}
+    }
+
+    private void openNotificationSettings() {
+        Intent settings = Build.VERSION.SDK_INT >= 26
+                ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null));
+        try {
+            startActivity(settings);
+        } catch (ActivityNotFoundException error) {
+            message("Open Android settings to manage notifications.");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ProgressNotifications.refresh(this);
+        sendNotificationStatus();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == NOTIFICATION_PERMISSION) {
+            ProgressNotifications.refresh(this);
+            sendNotificationStatus();
+        }
     }
 
     @Override

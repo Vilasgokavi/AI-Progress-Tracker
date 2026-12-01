@@ -55,6 +55,8 @@ Keep the OTP length at six digits. Test by clicking **Forgot your password?** on
 
 The Android app opens the hosted workspace in its own window. Sign in to the same account to sync your progress. Workspace exports and backup restores use Android’s document picker. APKs support Android 6.0 and later.
 
+Turn on **Settings → Android notifications** in the installed app. Finishing today's checklist triggers a celebration. Planned rest days can notify around 9 a.m. and unfinished checklists around 7 p.m. in the phone's local time, even with the app closed. The evening reminder uses the phone's most recent checklist sync for that day. If Gemini is configured, it can supply encouragement without receiving checklist data. The app supplies the checkmark counts and day status.
+
 ### Release through GitHub
 
 1. In the repository’s **Settings → Secrets and variables → Actions**, set the repository variable `PROGRESSFLOW_ANDROID_URL` to the production HTTPS origin.

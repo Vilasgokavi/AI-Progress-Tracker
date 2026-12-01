@@ -90,6 +90,7 @@ try {
     '-d',
     classes,
     join(source, 'src', 'org', 'progressflow', 'mobile', 'MainActivity.java'),
+    join(source, 'src', 'org', 'progressflow', 'mobile', 'ProgressNotifications.java'),
     javaSettings,
   ])
   const jar = join(temp, 'classes.jar')
