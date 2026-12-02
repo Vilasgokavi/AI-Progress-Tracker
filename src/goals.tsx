@@ -160,6 +160,7 @@ function GoalEditor({
 }) {
   const { data, save, remove, notify } = useStore()
   const [record, setRecord] = useState(goal)
+  const [recordId] = useState(() => goal?.id ?? id())
   const [title, setTitle] = useState(''),
     [due, setDue] = useState(''),
     [confirm, setConfirm] = useState(false),
@@ -185,10 +186,10 @@ function GoalEditor({
   async function submit(form: Form, stay = false) {
     const next: Goal = {
       ...form,
-      id: record?.id ?? id(),
+      id: recordId,
       due: form.due || null,
     }
-    if (await save('goals', next)) {
+    if (await save('goals', next, record ?? undefined)) {
       notify(record ? 'Goal updated' : 'Goal created')
       if (stay) setRecord(next)
       else onClose()
@@ -279,7 +280,7 @@ function GoalEditor({
                   checked={m.done}
                   label={m.title}
                   onClick={() =>
-                    void save('milestones', { ...m, done: !m.done })
+                    void save('milestones', { ...m, done: !m.done }, m)
                   }
                 />
                 <span>{m.title}</span>

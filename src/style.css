@@ -1821,6 +1821,18 @@ textarea::placeholder {
   border-radius: 10px;
   background: var(--soft);
 }
+.sync-changes {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.sync-changes li + li {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+#workspace-data {
+  scroll-margin-top: calc(var(--topbar) + 12px);
+}
 .category-list {
   display: flex;
   flex-wrap: wrap;

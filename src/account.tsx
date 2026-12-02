@@ -7,7 +7,8 @@ import { z } from 'zod'
 import { exportWorkspace } from './analytics'
 import { AndroidNotificationsPreference } from './android-notifications'
 import { RestoreWorkspaceButton } from './backup-restore'
-import { categories, id } from './model'
+import { readRecoveryCopy } from './device-backup'
+import { categories, dateLabel, id } from './model'
 import {
   client,
   errorText,
@@ -454,25 +455,38 @@ export function Settings({
   theme: string
   setTheme: (value: string) => void
 }) {
-  const { data, session, save, remove, notify, logout } = useStore()
+  const {
+    data, session, save, remove, notify, logout, lastSync, problem,
+    checklistChanges, discardCheck, retrySync,
+  } = useStore()
   const [previousWorkspace] = useState(previousBrowserWorkspace)
   const profile = data.profiles[0]
   const [display, setDisplay] = useState(name)
   const [category, setCategory] = useState('')
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
-  async function updateProfile(next: { name: string; reminders: boolean }) {
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === '#workspace-data')
+      document.getElementById('workspace-data')?.scrollIntoView?.()
+  }, [hash])
+  async function updateProfile(change: { name?: string; reminders?: boolean }) {
     if (!session) return
     setBusy(true)
     if (
       await save('profiles', {
-        ...next,
+        name: profile?.name ?? name,
+        reminders: profile?.reminders ?? true,
+        ...change,
         id: profile?.id ?? session.user.id,
-      })
+      }, profile)
     )
       notify('Profile updated')
     setBusy(false)
   }
+  const owner = session?.user.id
+  const dailyCopy = owner && readRecoveryCopy(owner, 'daily')
+  const deletedCopy = owner && readRecoveryCopy(owner, 'before-delete')
   return (
     <>
       <PageTitle
@@ -493,10 +507,7 @@ export function Settings({
             onSubmit={(e) => {
               e.preventDefault()
               if (display.trim())
-                void updateProfile({
-                  name: display.trim(),
-                  reminders: profile?.reminders ?? true,
-                })
+              void updateProfile({ name: display.trim() })
             }}
           >
             <Field label="Display name">
@@ -555,7 +566,6 @@ export function Settings({
               disabled={busy}
               onChange={(e) =>
                 void updateProfile({
-                  name: profile?.name ?? name,
                   reminders: e.target.checked,
                 })
               }
@@ -621,8 +631,29 @@ export function Settings({
             </Button>
           </form>
         </Panel>
-        <Panel title="Workspace data" subtitle="Export or restore a backup">
-          <div className="form-stack">
+        <Panel title="Workspace data" subtitle="Sync, export, or restore your workspace">
+          <div className="form-stack" id="workspace-data">
+            <div className="backup-preview">
+              <strong>{problem ? 'Cloud sync unavailable' : 'Cloud sync'}</strong>
+              <p>{lastSync
+                ? 'Last synced on this device ' + new Date(lastSync).toLocaleString()
+                : 'Waiting for the first cloud sync on this device.'}</p>
+              {checklistChanges.length > 0 && (
+                <ul className="sync-changes">
+                  {checklistChanges.map((change) => (
+                    <li key={change.key}>
+                      <strong>{change.task.title}</strong>
+                      <p>{dateLabel(change.task.day)} · {change.done ? 'Complete' : 'Uncheck'}</p>
+                      <p>{change.error || 'Waiting to sync'}</p>
+                      {change.error && (
+                        <Button onClick={() => discardCheck(change.key)}>Dismiss unsent change</Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div><Button onClick={retrySync}>Sync now</Button></div>
+            </div>
             <div>
               <Button icon={Download} onClick={() => exportWorkspace(data)}>
                 Export workspace JSON
@@ -631,6 +662,22 @@ export function Settings({
             <div>
               <RestoreWorkspaceButton />
             </div>
+            {(dailyCopy || deletedCopy) && (
+              <div className="backup-preview">
+                <strong>Recovery copies on this device</strong>
+                <p>Export a copy before signing out if you want to keep it.</p>
+                {dailyCopy && (
+                  <div><Button icon={Download} onClick={() => exportWorkspace(dailyCopy.data)}>
+                    Export daily copy ({dateLabel(dailyCopy.savedAt)})
+                  </Button></div>
+                )}
+                {deletedCopy && (
+                  <div><Button icon={Download} onClick={() => exportWorkspace(deletedCopy.data)}>
+                    Export copy before deletion ({dateLabel(deletedCopy.savedAt)})
+                  </Button></div>
+                )}
+              </div>
+            )}
             {previousWorkspace && (
               <div>
                 <Button icon={Download} onClick={() => exportWorkspace(previousWorkspace)}>

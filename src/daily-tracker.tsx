@@ -46,6 +46,7 @@ import {
 } from './ui'
 import './daily-tracker.css'
 import './tracker-views.css'
+import { sameCheck } from './checklist-sync'
 
 const titleLimit = 120
 const batchLimit = 100
@@ -439,8 +440,9 @@ function DailyTaskRow({
   rates: DailyTaskProgress
   onEdit?: () => void
 }) {
-  const { setDailyTaskDone } = useStore()
+  const { setDailyTaskDone, checklistChanges } = useStore()
   const [saving, setSaving] = useState(false)
+  const queued = checklistChanges.find((change) => sameCheck(task, change.task))
 
   return (
     <li
@@ -450,7 +452,7 @@ function DailyTaskRow({
     >
       <CheckButton
         checked={task.done}
-        disabled={saving}
+        disabled={saving || Boolean(queued)}
         label={(task.done ? 'Uncheck ' : 'Complete ') + task.title}
         onClick={async () => {
           setSaving(true)
@@ -460,6 +462,11 @@ function DailyTaskRow({
       />
       <div className="daily-task-info">
         <span className="daily-task-title">{task.title}</span>
+        {queued && (
+          <Link className="text-link" to="/app/settings#workspace-data">
+            {queued.error ? 'Sync issue' : 'Waiting to sync'}
+          </Link>
+        )}
         <dl className="daily-task-rates">
           {(
             [
@@ -569,9 +576,10 @@ function EditDailyTask({
   onClose: () => void
 }) {
   const { updateDailyRoutine, changeDailySchedule, notify } = useStore()
-  const [title, setTitle] = useState(task.title)
+  const [original] = useState(task)
+  const [title, setTitle] = useState(original.title)
   const start = shift(date, 1)
-  const existingDays = routineWeekdays(task, start)
+  const existingDays = routineWeekdays(original, start)
   const [days, setDays] = useState([...existingDays])
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -594,9 +602,17 @@ function EditDailyTask({
           const changed =
             days.length !== existingDays.length ||
             days.some((day) => !existingDays.includes(day))
+          if (changed && (
+            (next !== original.title && next !== task.title && original.title !== task.title) ||
+            JSON.stringify(routineWeekdays(task, start)) !== JSON.stringify(existingDays)
+          )) {
+            notify('This routine changed on another device. Review the latest schedule before saving.')
+            setSaving(false)
+            return
+          }
           const saved = changed
-            ? await changeDailySchedule(task.id, next, { from: start, days })
-            : await updateDailyRoutine(task.id, { title: next })
+            ? await changeDailySchedule(task.id, next === original.title ? task.title : next, { from: start, days })
+            : await updateDailyRoutine(original, { title: next })
           if (saved) onClose()
           else setSaving(false)
         }}
@@ -627,7 +643,7 @@ function EditDailyTask({
                 return
               }
               setSaving(true)
-              if (await updateDailyRoutine(task.id, { ends_on: date })) {
+              if (await updateDailyRoutine(task, { ends_on: date })) {
                 notify('Task removed from the repeating checklist')
                 onClose()
               } else setSaving(false)

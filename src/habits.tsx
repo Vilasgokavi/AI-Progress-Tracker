@@ -368,6 +368,7 @@ function HabitEditor({
   onClose: () => void
 }) {
   const { save, remove, notify } = useStore()
+  const [recordId] = useState(() => habit?.id ?? id())
   const [title, setTitle] = useState(habit?.title ?? ''),
     [description, setDescription] = useState(habit?.description ?? ''),
     [color, setColor] = useState(habit?.color ?? colors[0]),
@@ -388,13 +389,13 @@ function HabitEditor({
           setBusy(true)
           if (
             await save('habits', {
-              id: habit?.id ?? id(),
+              id: recordId,
               title: title.trim(),
               description,
               color,
               days: schedule,
               started: habit?.started ?? today(),
-            })
+            }, habit ?? undefined)
           ) {
             notify(habit ? 'Habit updated' : 'Habit created')
             onClose()

@@ -53,6 +53,7 @@ export function TaskEditor({
 }) {
   const { data, save, remove, notify } = useStore()
   const [details, setDetails] = useState(task)
+  const [recordId] = useState(() => task?.id ?? id())
   const [item, setItem] = useState('')
   const [childBusy, setChildBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -86,7 +87,7 @@ export function TaskEditor({
   async function submit(form: Form, keepOpen = false) {
     const record: Task = {
       ...form,
-      id: details?.id ?? id(),
+      id: recordId,
       due: form.due || null,
       created_at: details?.created_at ?? new Date().toISOString(),
       completed_at:
@@ -94,7 +95,7 @@ export function TaskEditor({
           ? (details?.completed_at ?? new Date().toISOString())
           : null,
     }
-    if (await save('tasks', record)) {
+    if (await save('tasks', record, details ?? undefined)) {
       notify(details ? 'Task updated' : 'Task created')
       if (keepOpen) setDetails(record)
       else onClose()
@@ -186,7 +187,7 @@ export function TaskEditor({
               <CheckButton
                 checked={s.done}
                 label={s.title}
-                onClick={() => void save('subtasks', { ...s, done: !s.done })}
+                onClick={() => void save('subtasks', { ...s, done: !s.done }, s)}
               />
               <span>{s.title}</span>
               <IconButton

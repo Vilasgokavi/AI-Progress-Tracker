@@ -35,7 +35,7 @@ import { Schedule } from './schedule'
 import { FocusPage } from './focus'
 import { Settings } from './account'
 import { useStore } from './store'
-import { dateLabel, today, type Task } from './model'
+import { dateLabel, tables, today, type Task } from './model'
 import { Button, Empty, IconButton, Logo, Modal, initials } from './ui'
 
 const nav = [
@@ -72,7 +72,8 @@ export function Workspace({
     ready,
     loading,
     problem,
-    refresh,
+    checklistChanges,
+    retrySync,
     save,
     logout,
   } = useStore()
@@ -255,7 +256,7 @@ export function Workspace({
                             notifications
                               .filter((n) => !n.read)
                               .map((n) =>
-                                save('notifications', { ...n, read: true }),
+                                save('notifications', { ...n, read: true }, n),
                               ),
                           )
                         }
@@ -307,7 +308,7 @@ export function Workspace({
                         }
                         key={n.id}
                         onClick={() =>
-                          void save('notifications', { ...n, read: !n.read })
+                          void save('notifications', { ...n, read: !n.read }, n)
                         }
                       >
                         <strong>{n.title}</strong>
@@ -362,10 +363,18 @@ export function Workspace({
           {problem && (
             <div className="offline-banner" role="status">
               <span>{problem}</span>
-              <Button onClick={() => void refresh()}>Retry sync</Button>
+              <Button onClick={retrySync}>Retry sync</Button>
             </div>
           )}
-          {loading && data.tasks.length === 0 && data.profiles.length === 0 ? (
+          {checklistChanges.length > 0 && (
+            <div className="offline-banner" role="status">
+              <span>{checklistChanges.some((change) => change.error)
+                ? 'Some checklist changes need your attention.'
+                : 'Checklist changes are saved on this device and waiting to sync.'}</span>
+              <Link className="text-link" to="/app/settings#workspace-data">Sync details</Link>
+            </div>
+          )}
+          {loading && !tables.some((table) => data[table].length > 0) ? (
             <div className="loading-layout" aria-label="Loading workspace">
               <div className="skeleton" />
               <div className="skeleton" />

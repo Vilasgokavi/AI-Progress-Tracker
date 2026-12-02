@@ -22,6 +22,14 @@ Set up Supabase as described below, then open the URL Vite prints and choose **S
 
 Email and password use Supabase Auth. Row-level policies scope each table to the authenticated owner. Composite foreign keys enforce ownership of parent records. Private Realtime broadcasts announce workspace changes, and the client reloads scoped rows. User accounts originate in `auth.users`. The `profiles` row stores the editable display name and reminder preferences.
 
+### Sync and recovery
+
+Use the same account on Android and the web. Open workspaces catch up on reconnect and periodically while visible, even when a live update is missed. Use **Settings → Workspace data** to see the last cloud sync and any checklist changes waiting on this device. Daily Tracker checkmarks are saved locally before sending and retried when the device reconnects. A checkmark that conflicts with the latest checklist or rest-day rules stays visible for review. Workspace totals use confirmed cloud records.
+
+Settings can export the current workspace, the first non-empty synced copy of the day, and the most recent copy from before a deletion on this device. Recovery copies use browser storage and are cleared on sign-out. Export a copy to keep it separately. The import tool adds missing records without replacing current rows.
+
+For a database-wide recovery copy independent of any device, configure backups for your Supabase project. Check **Database → Backups** for your plan's retention. For Free projects, store regular Supabase CLI dumps in a separate private location and periodically test a restore. [Supabase backup documentation](https://supabase.com/docs/guides/platform/backups)
+
 ### Configure the signup code email
 
 In your Supabase project, go to **Authentication → Email Templates → Confirm signup**. Use **Your ProgressFlow verification code** as the subject and paste this HTML into the message body. Keep the OTP length at six digits.

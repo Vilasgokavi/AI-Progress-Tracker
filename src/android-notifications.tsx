@@ -7,6 +7,7 @@ import {
 } from './android-workspace'
 import { dailyProgressForDates } from './daily-progress'
 import { useCurrentDay } from './daily-tracker'
+import { iso } from './model'
 import { useStore } from './store'
 
 function useNotificationStatus() {
@@ -42,9 +43,10 @@ type NoticeCopy = Record<'complete' | 'rest' | 'pending', string>
 const copyKey = 'progressflow.android-notification-copy'
 
 export function AndroidNotificationsSync() {
-  const { data, session, ready, loading, problem, recovery } = useStore()
+  const { data, session, ready, loading, problem, recovery, lastSync } = useStore()
   const status = useNotificationStatus()
   const day = useCurrentDay()
+  const syncedToday = Boolean(lastSync && iso(new Date(lastSync)) === day)
   const owner = recovery ? undefined : session?.user.id
   const enabled = status?.enabled && status.allowed
   const [copy, setCopy] = useState<{ day: string; lines: NoticeCopy }>()
@@ -87,12 +89,12 @@ export function AndroidNotificationsSync() {
       sendToAndroid({ action: 'notifications-clear' })
       return
     }
-    if (!checklist || loading || problem) return
+    if (!checklist || !syncedToday || loading || problem) return
     sendToAndroid({
       action: 'notifications-sync', owner, day, ...checklist,
       copy: copy?.day === day ? copy.lines : undefined,
     })
-  }, [checklist, copy, day, loading, owner, problem, ready, status])
+  }, [checklist, copy, day, syncedToday, loading, owner, problem, ready, status])
 
   return null
 }

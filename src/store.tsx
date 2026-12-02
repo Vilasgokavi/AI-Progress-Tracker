@@ -1,5 +1,10 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { isRestDay, upgradeDailyChecklist } from './daily-progress'
+import {
+  clearCheck, isCheckStorageKey, keepCheck, pendingChecks, sameCheck, syncCheck,
+  type PendingCheck,
+} from './checklist-sync'
+import { clearRecoveryCopies, keepRecoveryCopy } from './device-backup'
 import { removeSampleData } from './sample-cleanup'
 import { planWorkspaceRestore } from './workspace-backup'
 import {
@@ -15,6 +20,7 @@ import {
   dateOf,
   empty,
   iso,
+  id,
   tables,
   today,
   type DailyRoutine,
@@ -101,13 +107,17 @@ type Store = {
   loading: boolean
   problem: string
   recovery: boolean
+  lastSync: number | undefined
+  checklistChanges: PendingCheck[]
+  discardCheck: (key: string) => void
+  retrySync: () => void
   refresh: () => Promise<void>
   logout: (scope?: 'local' | 'global') => Promise<boolean>
   endRecovery: () => void
-  save: <K extends Table>(table: K, row: Data[K][number]) => Promise<boolean>
+  save: <K extends Table>(table: K, row: Data[K][number], previous?: Data[K][number]) => Promise<boolean>
   addDailyRoutines: (tasks: DailyRoutine[]) => Promise<boolean>
   updateDailyRoutine: (
-    id: string,
+    routine: DailyRoutine,
     change: DailyRoutineChange,
   ) => Promise<boolean>
   changeDailySchedule: (
@@ -137,6 +147,8 @@ export function Provider({ children }: { children: ReactNode }) {
   const [remote, setRemote] = useState<{ owner: string; data: Data }>()
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState('')
+  const [synced, setSynced] = useState<{ owner: string; time: number }>()
+  const [outbox, setOutbox] = useState<{ owner: string; changes: PendingCheck[] }>()
   const [notice, setNotice] = useState({ text: '', key: 0 })
   const notify = useCallback(
     (text: string) => setNotice((value) => ({ text, key: value.key + 1 })),
@@ -144,7 +156,10 @@ export function Provider({ children }: { children: ReactNode }) {
   )
   const owner = recovery ? undefined : session?.user.id
   const data = remote?.owner === owner && remote ? remote.data : empty
+  const checklistChanges = outbox && outbox.owner === owner ? outbox.changes : []
   const refreshVersion = useRef(0)
+  const refreshSoon = useRef<() => void>(() => {})
+  const flushingOwner = useRef<string>()
   const initializedRoutineOwner = useRef<string>()
   const activeOwner = useRef(owner)
   activeOwner.current = owner
@@ -170,6 +185,7 @@ export function Provider({ children }: { children: ReactNode }) {
       }
       if (event === 'SIGNED_OUT') {
         setRemote(undefined)
+        setSynced(undefined)
         setRecovery(false)
         localStorage.removeItem(recoveryKey)
       }
@@ -200,16 +216,14 @@ export function Provider({ children }: { children: ReactNode }) {
       const entries = await Promise.all(
         tables.map(async (table) => {
           const rows: unknown[] = []
-          for (let start = 0; ; start += 500) {
-            const { data, error } = await db
-              .from(table)
-              .select('*')
-              .eq('user_id', owner)
-              .order('id')
-              .range(start, start + 499)
+          let cursor = ''
+          for (;;) {
+            const page = db.from(table).select('*').eq('user_id', owner).order('id').limit(500)
+            const { data, error } = await (cursor ? page.gt('id', cursor) : page)
             if (error) throw error
             rows.push(...data)
             if (data.length < 500) break
+            cursor = String(data.at(-1)?.id)
           }
           return [table, rows]
         }),
@@ -217,49 +231,22 @@ export function Provider({ children }: { children: ReactNode }) {
       const next = Object.fromEntries(entries) as Data
       if (version !== refreshVersion.current || activeOwner.current !== owner)
         return
+      const cached = read(CACHE + owner, () => empty)
+      if (tables.some((table) => {
+        const ids = new Set(next[table].map((row) => row.id))
+        return cached[table].some((row) => !ids.has(row.id))
+      })) keepRecoveryCopy(owner, cached, 'before-delete')
       setRemote({ owner, data: next })
       write(CACHE + owner, next)
+      keepRecoveryCopy(owner, next, 'daily')
+      setSynced({ owner, time: Date.now() })
       setProblem('')
     } catch (error) {
       if (version === refreshVersion.current && activeOwner.current === owner)
         setProblem(errorText(error))
     }
   }, [owner])
-
-  useEffect(() => {
-    if (!client || !owner) return
-    const db = client
-    let debounce: ReturnType<typeof setTimeout>
-    let live = true
-    const cached = read(CACHE + owner, () => empty)
-    setRemote({ owner, data: cached })
-    setLoading(true)
-    void refresh().finally(() => {
-      if (live) setLoading(false)
-    })
-    const resync = () => {
-      if (live) {
-        clearTimeout(debounce)
-        debounce = setTimeout(() => void refresh(), 200)
-      }
-    }
-    const channel = db
-      .channel('workspace-' + owner, { config: { private: true } })
-      .on('broadcast', { event: 'change' }, resync)
-    channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') resync()
-    })
-    window.addEventListener('online', resync)
-    window.addEventListener('focus', resync)
-    return () => {
-      live = false
-      clearTimeout(debounce)
-      window.removeEventListener('online', resync)
-      window.removeEventListener('focus', resync)
-      void db.removeChannel(channel)
-    }
-  }, [owner, refresh])
-  function update(fn: (previous: Data) => Data) {
+  const update = useCallback((fn: (previous: Data) => Data) => {
     if (owner && activeOwner.current === owner) {
       refreshVersion.current++
       setRemote((value) => {
@@ -268,11 +255,142 @@ export function Provider({ children }: { children: ReactNode }) {
         write(CACHE + owner, next)
         return { owner, data: next }
       })
+      refreshSoon.current()
     }
-  }
-  async function save<K extends Table>(table: K, row: Data[K][number]) {
+  }, [owner])
+  const flushChecks = useCallback(async () => {
+    if (!client || !owner || !navigator.onLine || flushingOwner.current === owner) return
+    const db = client
+    const populate = () => {
+      if (activeOwner.current === owner) setOutbox({ owner, changes: pendingChecks(owner) })
+    }
+    const flush = async () => {
+      for (const change of pendingChecks(owner)) {
+        if (activeOwner.current !== owner || !navigator.onLine) break
+        if (change.error) continue
+        let result
+        try {
+          result = await syncCheck(db, owner, change, () => activeOwner.current === owner)
+        } catch {
+          break
+        }
+        if ('retry' in result) {
+          if (result.retry) break
+          keepCheck(owner, { ...change, error: result.message })
+          continue
+        }
+        const recorded = result.record
+        clearCheck(owner, change.key)
+        update((previous) => ({
+          ...previous,
+          daily_tasks: [
+            ...previous.daily_tasks.filter((entry) => !sameCheck(change.task, entry)),
+            recorded,
+          ],
+        }))
+      }
+    }
+    flushingOwner.current = owner
+    try {
+      if (navigator.locks) await navigator.locks.request('progressflow-checklist-' + owner, flush)
+      else await flush()
+    } catch {
+      // A failed write keeps the queued check on the device for the next retry.
+    } finally {
+      if (flushingOwner.current === owner) flushingOwner.current = undefined
+      populate()
+    }
+  }, [owner, update])
+
+  useEffect(() => {
+    if (!client || !owner) return
+    const db = client
+    let debounce: ReturnType<typeof setTimeout>
+    let live = true
+    const cached = read(CACHE + owner, () => empty)
+    setProblem('')
+    setRemote({ owner, data: cached })
+    setOutbox({ owner, changes: pendingChecks(owner) })
+    setLoading(true)
+    void refresh().finally(() => {
+      if (live) setLoading(false)
+    })
+    const catchUp = () => {
+      void refresh()
+      void flushChecks()
+    }
+    const resync = () => {
+      if (live) {
+        clearTimeout(debounce)
+        debounce = setTimeout(catchUp, 200)
+      }
+    }
+    refreshSoon.current = resync
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) resync()
+    }, 30_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') resync()
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (!isCheckStorageKey(owner, event.key)) return
+      setOutbox({ owner, changes: pendingChecks(owner) })
+      resync()
+    }
+    void flushChecks()
+    const channel = db
+      .channel('workspace-' + owner, { config: { private: true } })
+      .on('broadcast', { event: 'change' }, resync)
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') resync()
+    })
+    window.addEventListener('online', resync)
+    window.addEventListener('focus', resync)
+    window.addEventListener('storage', onStorage)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      live = false
+      clearTimeout(debounce)
+      window.clearInterval(timer)
+      refreshSoon.current = () => {}
+      window.removeEventListener('online', resync)
+      window.removeEventListener('focus', resync)
+      window.removeEventListener('storage', onStorage)
+      document.removeEventListener('visibilitychange', onVisible)
+      void db.removeChannel(channel)
+    }
+  }, [owner, refresh, flushChecks])
+  async function save<K extends Table>(table: K, row: Data[K][number], previous?: Data[K][number]) {
     try {
       if (!client || !owner) throw new Error('Sign in to save changes.')
+      if (previous) {
+        const values = row as Data[K][number] & Record<string, unknown>
+        const before = previous as Data[K][number] & Record<string, unknown>
+        const fields = Object.keys(row).filter((key) =>
+          key !== 'id' && key !== 'user_id' &&
+          JSON.stringify(values[key]) !== JSON.stringify(before[key]),
+        )
+        if (!fields.length) return true
+        let query = client.from(table)
+          .update(Object.fromEntries(fields.map((key) => [key, values[key]])))
+          .eq('id', row.id).eq('user_id', owner)
+        for (const key of fields) {
+          const value = before[key]
+          query = value == null ? query.is(key, null)
+            : query.eq(key, Array.isArray(value) ? '{' + value.join(',') + '}' : value)
+        }
+        const { data: saved, error } = await query.select().maybeSingle()
+        if (error) throw error
+        if (!saved) {
+          refreshSoon.current()
+          throw new Error('This record changed on another device. Your edits are still in the form. Review the latest version before trying again.')
+        }
+        update((current) => ({
+          ...current,
+          [table]: current[table].map((item) => item.id === row.id ? saved : item),
+        }))
+        return true
+      }
       const query = client
         .from(table)
         .upsert(
@@ -355,28 +473,8 @@ export function Provider({ children }: { children: ReactNode }) {
       return false
     }
   }
-  async function updateDailyRoutine(id: string, change: DailyRoutineChange) {
-    try {
-      if (!client || !owner) throw new Error('Sign in to save changes.')
-      const { error } = await client
-        .from('daily_routines')
-        .update(change)
-        .eq('id', id)
-        .eq('user_id', owner)
-        .select('id')
-        .single()
-      if (error) throw error
-      update((previous) => ({
-        ...previous,
-        daily_routines: previous.daily_routines.map((task) =>
-          task.id === id ? { ...task, ...change } : task,
-        ),
-      }))
-      return true
-    } catch (error) {
-      notify(errorText(error))
-      return false
-    }
+  async function updateDailyRoutine(routine: DailyRoutine, change: DailyRoutineChange) {
+    return save('daily_routines', { ...routine, ...change }, routine)
   }
   async function changeDailySchedule(
     id: string,
@@ -414,6 +512,7 @@ export function Provider({ children }: { children: ReactNode }) {
       if (planned && data.daily_tasks.some((task) => task.day === day && task.done))
         throw new Error('This date already has completed checklist tasks.')
       if (!client || !owner) throw new Error('Sign in to save changes.')
+      if (!planned) keepRecoveryCopy(owner, data, 'before-delete')
       const { data: records, error } = await client.rpc(
         'set_daily_rest_day',
         {
@@ -463,38 +562,33 @@ export function Provider({ children }: { children: ReactNode }) {
       notify('This date is a rest day.')
       return false
     }
-    const routineId = task.routine_id
-    if (!routineId) return save('daily_tasks', { ...task, done })
-
     try {
       if (!client || !owner) throw new Error('Sign in to save changes.')
-      const { data, error } = await client
-        .rpc('record_daily_routine_check', {
-          routine_key: routineId,
-          check_day: task.day,
-          checked: done,
-        })
-        .single()
-      if (error) throw error
-      const recorded = data as DailyTask
-      update((previous) => ({
-        ...previous,
-        daily_tasks: [
-          ...previous.daily_tasks.filter(
-            (entry) => entry.day !== task.day || entry.routine_id !== routineId,
-          ),
-          recorded,
-        ],
-      }))
+      if (pendingChecks(owner).some((entry) => sameCheck(task, entry.task))) return false
+      const recorded = data.daily_tasks.find((entry) => sameCheck(task, entry))
+      keepCheck(owner, { key: id(), task, done, expected: recorded?.done ?? null })
+      setOutbox({ owner, changes: pendingChecks(owner) })
+      await flushChecks()
+      refreshSoon.current()
       return true
     } catch (error) {
       notify(errorText(error))
       return false
     }
   }
+  function discardCheck(key: string) {
+    if (!owner || !pendingChecks(owner).some((entry) => entry.key === key && entry.error)) return
+    try {
+      clearCheck(owner, key)
+      setOutbox({ owner, changes: pendingChecks(owner) })
+    } catch (error) {
+      notify(errorText(error))
+    }
+  }
   async function remove(table: Table, id: string) {
     try {
       if (!client || !owner) throw new Error('Sign in to save changes.')
+      keepRecoveryCopy(owner, data, 'before-delete')
       const { error } = await client
         .from(table)
         .delete()
@@ -524,14 +618,17 @@ export function Provider({ children }: { children: ReactNode }) {
       return false
     }
   }
-  async function logout(scope: 'local' | 'global' = 'global') {
+  async function logout(scope: 'local' | 'global' = 'local') {
     if (client) {
       const { error } = await client.auth.signOut({ scope })
       if (error && (scope === 'global' || (await client.auth.getSession()).data.session)) {
         notify(error.message)
         return false
       }
-      if (session) localStorage.removeItem(CACHE + session.user.id)
+      if (session) {
+        localStorage.removeItem(CACHE + session.user.id)
+        clearRecoveryCopies(session.user.id)
+      }
     }
     sessionStorage.removeItem(signupEmailKey)
     sessionStorage.removeItem(resetEmailKey)
@@ -547,7 +644,7 @@ export function Provider({ children }: { children: ReactNode }) {
       ...task,
       status,
       completed_at: status === 'done' ? new Date().toISOString() : null,
-    })
+    }, task)
     if (ok)
       notify(
         status === 'done'
@@ -586,6 +683,10 @@ export function Provider({ children }: { children: ReactNode }) {
         loading,
         problem,
         recovery,
+        lastSync: synced?.owner === owner ? synced?.time : undefined,
+        checklistChanges,
+        discardCheck,
+        retrySync: () => refreshSoon.current(),
         refresh,
         logout,
         endRecovery,
