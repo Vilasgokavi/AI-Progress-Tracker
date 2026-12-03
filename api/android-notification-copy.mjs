@@ -1,5 +1,5 @@
 import { claimAiRequest } from '../server/claim-ai-request.mjs'
-import { geminiEndpoint } from '../server/gemini.mjs'
+import { generateGemini, geminiError } from '../server/gemini.mjs'
 
 const fields = ['complete', 'rest', 'pending']
 const prompt = [
@@ -29,11 +29,7 @@ export default {
     if (status !== 200) return json({ error: 'AI wording is unavailable.' }, status)
 
     try {
-      const response = await fetch(geminiEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({
+      const response = await generateGemini(key, {
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
             maxOutputTokens: 256,
@@ -45,9 +41,11 @@ export default {
               required: fields,
             },
           },
-        }),
       })
-      if (!response.ok) throw new Error('Gemini unavailable')
+      if (!response?.ok) {
+        const problem = await geminiError(response)
+        return json({ error: problem.error }, problem.status)
+      }
       const value = await response.json()
       const candidate = value.candidates?.[0]
       if (candidate?.finishReason !== 'STOP') throw new Error('Incomplete response')

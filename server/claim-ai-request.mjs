@@ -18,6 +18,7 @@ export async function claimAiRequest(request, env) {
       signal: AbortSignal.timeout(8000),
     })
     if (response.status === 401 || response.status === 403) return 401
+    if (response.status === 404 && (await response.json())?.code === 'PGRST202') return 424
     if (!response.ok) return 503
     return (await response.json()) === true ? 200 : 429
   } catch {

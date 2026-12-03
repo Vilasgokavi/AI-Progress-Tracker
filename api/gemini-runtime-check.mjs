@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { geminiEndpoint } from '../server/gemini.mjs'
+import { geminiModels, requestGemini } from '../server/gemini.mjs'
 import { weeklyReview } from '../server/weekly-review.mjs'
 
 const expires = 1796322715890
@@ -15,28 +15,28 @@ export default {
     const reply = (value) => Response.json(value, { headers: { 'Cache-Control': 'no-store' } })
     if (!key) return reply({ configured: false })
 
-    const google = await fetch(geminiEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Reply with the word ready.' }] }],
-        generationConfig: { maxOutputTokens: 128, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
-      }),
-      signal: AbortSignal.timeout(12_000),
-    })
-    const value = await google.json()
-    const result = { google: google.status, code: value.error?.status }
-    if (!google.ok) {
-      const reason = value.error?.details?.find((detail) => detail.reason)?.reason
-      const quota = value.error?.details?.some((detail) => detail['@type']?.endsWith('QuotaFailure'))
-      return reply({ ...result, reason, quota: Boolean(quota) })
-    }
+    const models = await Promise.all(geminiModels.map(async (model) => {
+      try {
+        const google = await requestGemini(model, key, {
+          contents: [{ parts: [{ text: 'Reply with the word ready.' }] }],
+          generationConfig: { maxOutputTokens: 128, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
+        })
+        const value = await google.json()
+        return {
+          model, google: google.status, code: value.error?.status,
+          reason: value.error?.details?.find((detail) => detail.reason)?.reason,
+        }
+      } catch {
+        return { model, network: false }
+      }
+    }))
+    if (!models.some((model) => model.google === 200)) return reply({ models })
     const fixture = { completed: 1, total: 2 }
     const review = await weeklyReview(new Request(request.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ current: fixture, previous: fixture, days: [fixture], routines: [] }),
     }), process.env, async () => 200)
-    return reply({ ...result, review: review.status })
+    return reply({ models, review: review.status, fixtureResult: review.ok ? await review.json() : undefined })
   },
 }

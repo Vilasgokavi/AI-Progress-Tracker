@@ -1,4 +1,4 @@
-import { geminiEndpoint } from './gemini.mjs'
+import { generateGemini, geminiError } from './gemini.mjs'
 
 const unavailable = 'Gemini is temporarily unavailable. Try again in a moment.'
 
@@ -115,16 +115,14 @@ export async function weeklyReview(request, env, authorize) {
         ? 'Log in to ProgressFlow to generate a review.'
         : status === 429
           ? 'Wait a minute before generating another review.'
-          : unavailable
+          : status === 424
+            ? 'The AI request limit is missing in Supabase. Apply the weekly review migration.'
+            : 'Could not verify your workspace for AI. Try signing in again.'
     return json({ error }, status)
   }
 
   try {
-    const response = await fetch(geminiEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({
+    const response = await generateGemini(key, {
         systemInstruction: {
           parts: [
             {
@@ -157,25 +155,11 @@ export async function weeklyReview(request, env, authorize) {
             required: ['summary', 'suggestion', 'focusTask'],
           },
         },
-      }),
     })
-    if (response.status === 429)
-      return json(
-        {
-          error:
-            'Your Gemini project reached its usage limit. Try again later.',
-        },
-        429,
-      )
-    if (response.status === 401 || response.status === 403)
-      return json(
-        {
-          error:
-            'Gemini rejected the request. Check the API key and project access in Google AI Studio.',
-        },
-        502,
-      )
-    if (!response.ok) return json({ error: unavailable }, 502)
+    if (!response?.ok) {
+      const problem = await geminiError(response)
+      return json({ error: problem.error }, problem.status)
+    }
 
     const value = await response.json()
     const candidate = value.candidates?.[0]
