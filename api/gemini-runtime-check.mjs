@@ -2,8 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { geminiModels, requestGemini } from '../server/gemini.mjs'
 import { weeklyReview } from '../server/weekly-review.mjs'
 
-const expires = 1796322715890
-const digest = Buffer.from('2db4a5468917a187e1a712da6eadf92bfd1f49d2c94024189e1e56948ac94452', 'hex')
+const expires = 1796366059037
+const digest = Buffer.from('b676539e621a7dc9c585dbbace5b4ae6fddc94ed3a9678fa0dec160b3748d209', 'hex')
 
 export default {
   async fetch(request) {
