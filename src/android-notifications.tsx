@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Bell } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import {
   readAndroidNotificationStatus,
   sendToAndroid,
@@ -7,8 +8,9 @@ import {
 } from './android-workspace'
 import { dailyProgressForDates } from './daily-progress'
 import { useCurrentDay } from './daily-tracker'
-import { iso } from './model'
+import { daysFrom, iso } from './model'
 import { useStore } from './store'
+import { Button } from './ui'
 
 function useNotificationStatus() {
   return useSyncExternalStore(subscribeAndroidNotificationStatus, readAndroidNotificationStatus)
@@ -16,6 +18,15 @@ function useNotificationStatus() {
 
 export function AndroidNotificationsPreference() {
   const status = useNotificationStatus()
+  const [startedAt, setStartedAt] = useState(0)
+  const [timeout, setTimeoutReached] = useState(false)
+  const result = status?.testResult
+  const reply = result && startedAt && result.receivedAt >= startedAt ? result : undefined
+  useEffect(() => {
+    if (!startedAt || reply) return
+    const timer = window.setTimeout(() => setTimeoutReached(true), 4500)
+    return () => window.clearTimeout(timer)
+  }, [reply, startedAt])
   if (!status) return null
   return (
     <div className="settings-row">
@@ -27,6 +38,33 @@ export function AndroidNotificationsPreference() {
           <button type="button" className="text-link" onClick={() => sendToAndroid({ action: 'notification-settings' })}>
             Open Android settings
           </button>
+        )}
+        {status.enabled && status.allowed && status.supportsTest && (
+          <>
+            {status.nextReminderAt > 0 && (
+              <span>Next reminder around {new Date(status.nextReminderAt).toLocaleString()}.</span>
+            )}
+            <div>
+              <Button
+                disabled={Boolean(startedAt && !reply && !timeout)}
+                onClick={() => {
+                  setTimeoutReached(!sendToAndroid({ action: 'notifications-test' }))
+                  setStartedAt(Date.now())
+                }}
+              >
+                Send test notification
+              </Button>
+            </div>
+            {startedAt > 0 && (
+              <span role="status">{reply
+                ? reply.sent ? 'Test sent. Check your Android notification shade.' : 'Android blocked the test. Check app notification settings.'
+                : timeout ? 'The phone did not confirm the test. Reopen the app and try again.'
+                  : 'Sending test…'}</span>
+            )}
+          </>
+        )}
+        {!status.supportsTest && (
+          <Link className="text-link" to="/download">Get the update for notification testing</Link>
         )}
       </div>
       <input
@@ -48,15 +86,19 @@ export function AndroidNotificationsSync() {
   const day = useCurrentDay()
   const syncedToday = Boolean(lastSync && iso(new Date(lastSync)) === day)
   const owner = recovery ? undefined : session?.user.id
-  const enabled = status?.enabled && status.allowed
+  const connected = Boolean(status)
+  const enabled = Boolean(status?.enabled && status.allowed)
   const [copy, setCopy] = useState<{ day: string; lines: NoticeCopy }>()
   const requestDay = useRef('')
   const checklist = useMemo(() => {
     if (!enabled || !owner) return
-    const progress = dailyProgressForDates(data, [day], day).get(day)!
+    const days = daysFrom(day, 8)
+    const progress = dailyProgressForDates(data, days, days[days.length - 1])
+    const current = progress.get(day)!
     return {
-      total: progress.total,
-      completed: progress.completed,
+      total: current.total,
+      completed: current.completed,
+      trackingDays: days.slice(1).filter((date) => (progress.get(date)?.total ?? 0) > 0),
       restDays: data.daily_rest_days.filter((entry) => entry.day >= day).map((entry) => entry.day),
     }
   }, [data, day, enabled, owner])
@@ -84,7 +126,7 @@ export function AndroidNotificationsSync() {
   }, [day, enabled, owner, token])
 
   useEffect(() => {
-    if (!status || !ready) return
+    if (!connected || !ready) return
     if (!owner) {
       sendToAndroid({ action: 'notifications-clear' })
       return
@@ -94,7 +136,7 @@ export function AndroidNotificationsSync() {
       action: 'notifications-sync', owner, day, ...checklist,
       copy: copy?.day === day ? copy.lines : undefined,
     })
-  }, [checklist, copy, day, syncedToday, loading, owner, problem, ready, status])
+  }, [checklist, connected, copy, day, syncedToday, loading, owner, problem, ready])
 
   return null
 }

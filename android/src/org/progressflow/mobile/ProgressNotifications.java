@@ -26,6 +26,7 @@ public final class ProgressNotifications extends BroadcastReceiver {
     private static final int COMPLETE_ID = 31;
     private static final int REST_ID = 32;
     private static final int PENDING_ID = 33;
+    private static final int TEST_ID = 34;
     private static final int REST_HOUR = 9;
     private static final int PENDING_HOUR = 19;
 
@@ -57,6 +58,18 @@ public final class ProgressNotifications extends BroadcastReceiver {
         return Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled();
     }
 
+    static String syncedDay(Context context) {
+        try {
+            return new JSONObject(settings(context).getString("snapshot", "{}")).optString("day");
+        } catch (JSONException invalid) {
+            return "";
+        }
+    }
+
+    static long nextReminder(Context context) {
+        return settings(context).getLong("next-reminder", 0);
+    }
+
     static void sync(Context context, JSONObject snapshot) {
         if (!enabled(context)) return;
         String owner = snapshot.optString("owner");
@@ -73,33 +86,47 @@ public final class ProgressNotifications extends BroadcastReceiver {
     static void clear(Context context) {
         settings(context).edit().remove("owner").remove("snapshot").remove("complete")
                 .remove("rest").remove("pending").apply();
-        cancelScheduled(context);
+        schedule(context, 0, false);
         NotificationManager manager = manager(context);
         manager.cancel(COMPLETE_ID);
         manager.cancel(REST_ID);
         manager.cancel(PENDING_ID);
+        manager.cancel(TEST_ID);
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        refresh(context);
+        refresh(context, true);
     }
 
-    static String alertFor(boolean rest, boolean syncedToday, int completed, int total, int hour) {
+    static String alertFor(boolean rest, boolean syncedToday, boolean plannedChecklist,
+            int completed, int total, int hour) {
         if (rest) return hour >= REST_HOUR ? "rest" : "";
-        if (!syncedToday || total == 0) return "";
+        if (!syncedToday) return plannedChecklist && hour >= PENDING_HOUR ? "pending" : "";
+        if (total == 0) return "";
         if (completed == total) return "complete";
         return hour >= PENDING_HOUR ? "pending" : "";
     }
 
     static void refresh(Context context) {
-        cancelScheduled(context);
-        if (!enabled(context) || !allowed(context)) return;
+        refresh(context, false);
+    }
+
+    private static void refresh(Context context, boolean forceSchedule) {
+        if (!enabled(context) || !allowed(context)) {
+            schedule(context, 0, forceSchedule);
+            return;
+        }
         SharedPreferences preferences = settings(context);
         String stored = preferences.getString("snapshot", null);
         if (stored == null) return;
         final JSONObject snapshot;
-        try { snapshot = new JSONObject(stored); } catch (JSONException invalid) { return; }
+        try {
+            snapshot = new JSONObject(stored);
+        } catch (JSONException invalid) {
+            schedule(context, 0, forceSchedule);
+            return;
+        }
         Calendar now = Calendar.getInstance();
         String day = dateFormat().format(now.getTime());
         int hour = now.get(Calendar.HOUR_OF_DAY);
@@ -121,20 +148,32 @@ public final class ProgressNotifications extends BroadcastReceiver {
             Long time = instant(day, PENDING_HOUR);
             if (time != null) next = Math.min(next, time);
         }
-        String alert = alertFor(rest, current, completed, total, hour);
+        JSONArray trackingDays = snapshot.optJSONArray("trackingDays");
+        boolean plannedChecklist = false;
+        if (trackingDays != null) {
+            for (int i = 0; i < trackingDays.length(); i++) {
+                String date = trackingDays.optString(i);
+                plannedChecklist |= day.equals(date);
+                if (date.compareTo(day) < 0 || (date.equals(day) && (current || rest))) continue;
+                Long time = instant(date, PENDING_HOUR);
+                if (time != null && time > now.getTimeInMillis()) next = Math.min(next, time);
+            }
+        }
+        String alert = alertFor(rest, current, plannedChecklist, completed, total, hour);
         if ("rest".equals(alert) || "complete".equals(alert)) manager(context).cancel(PENDING_ID);
         if (!alert.isEmpty() && !day.equals(preferences.getString(alert, ""))) {
-            show(context, alert, total - completed, snapshot.optJSONObject("copy"));
-            preferences.edit().putString(alert, day).apply();
+            if (show(context, alert, current ? total - completed : -1, snapshot.optJSONObject("copy")))
+                preferences.edit().putString(alert, day).apply();
         }
-        if (next != Long.MAX_VALUE) {
-            AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm(context));
-        }
+        schedule(context, next == Long.MAX_VALUE ? 0 : next, forceSchedule);
     }
 
-    private static void show(Context context, String alert, int remaining, JSONObject copy) {
-        ensureChannel(context);
+    static boolean showTest(Context context) {
+        return enabled(context) && allowed(context) &&
+                post(context, TEST_ID, "ProgressFlow test", "Notifications are enabled on this phone.");
+    }
+
+    private static boolean show(Context context, String alert, int remaining, JSONObject copy) {
         int id;
         String title;
         String body;
@@ -155,11 +194,19 @@ public final class ProgressNotifications extends BroadcastReceiver {
             default:
                 id = PENDING_ID;
                 title = "Daily Tracker reminder";
-                body = "At your last sync, " + remaining + (remaining == 1 ? " task was left." : " tasks were left.");
-                encouragement = "Try checking off one more.";
+                body = remaining < 0 ? "Open your checklist to see today's progress."
+                        : "At your last sync, " + remaining + (remaining == 1 ? " task was left." : " tasks were left.");
+                encouragement = remaining < 0 ? "" : "Try checking off one more.";
         }
         String generated = copy == null ? "" : copy.optString(alert).trim();
-        String text = body + " " + (generated.isEmpty() || generated.length() > 100 ? encouragement : generated);
+        boolean genericReminder = remaining < 0 && "pending".equals(alert);
+        String text = body + " " + (generated.isEmpty() || generated.length() > 100 || genericReminder
+                ? encouragement : generated);
+        return post(context, id, title, text.trim());
+    }
+
+    private static boolean post(Context context, int id, String title, String text) {
+        ensureChannel(context);
         Intent open = new Intent(context, MainActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent launch = PendingIntent.getActivity(context, 7, open,
@@ -169,7 +216,12 @@ public final class ProgressNotifications extends BroadcastReceiver {
         builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true).setContentIntent(launch).setVisibility(Notification.VISIBILITY_PRIVATE);
-        manager(context).notify(id, builder.build());
+        try {
+            manager(context).notify(id, builder.build());
+            return true;
+        } catch (SecurityException unavailable) {
+            return false;
+        }
     }
 
     private static SimpleDateFormat dateFormat() {
@@ -205,8 +257,11 @@ public final class ProgressNotifications extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static void cancelScheduled(Context context) {
+    private static void schedule(Context context, long time, boolean force) {
+        if (!force && time == nextReminder(context)) return;
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        alarmManager.cancel(alarm(context));
+        if (time > 0) alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm(context));
+        else alarmManager.cancel(alarm(context));
+        settings(context).edit().putLong("next-reminder", time).apply();
     }
 }

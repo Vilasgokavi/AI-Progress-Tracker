@@ -207,11 +207,21 @@ public final class MainActivity extends Activity {
                 case "notification-settings":
                     openNotificationSettings();
                     return;
+                case "notifications-status":
+                    sendNotificationStatus();
+                    return;
+                case "notifications-test":
+                    sendToWorkspace(new JSONObject().put("type", "notification-test")
+                            .put("sent", ProgressNotifications.showTest(this)));
+                    sendNotificationStatus();
+                    return;
                 case "notifications-sync":
                     ProgressNotifications.sync(this, action);
+                    sendNotificationStatus();
                     return;
                 case "notifications-clear":
                     ProgressNotifications.clear(this);
+                    sendNotificationStatus();
                     return;
             }
             if ("print".equals(name)) {
@@ -242,14 +252,19 @@ public final class MainActivity extends Activity {
     }
 
     private void sendNotificationStatus() {
-        if (filePort == null) return;
         try {
-            JSONObject status = new JSONObject()
+            sendToWorkspace(new JSONObject()
                     .put("type", "notification-status")
                     .put("enabled", ProgressNotifications.enabled(this))
-                    .put("allowed", ProgressNotifications.allowed(this));
-            filePort.postMessage(new WebMessage(status.toString()));
+                    .put("allowed", ProgressNotifications.allowed(this))
+                    .put("supportsTest", true)
+                    .put("syncedDay", ProgressNotifications.syncedDay(this))
+                    .put("nextReminderAt", ProgressNotifications.nextReminder(this)));
         } catch (JSONException ignored) {}
+    }
+
+    private void sendToWorkspace(JSONObject message) {
+        if (filePort != null) filePort.postMessage(new WebMessage(message.toString()));
     }
 
     private void openNotificationSettings() {
